@@ -1,0 +1,136 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Old Library Palette:
+   Walnut     #302622
+   Oxblood    #67343A
+   Tobacco    #9A704F
+   Aged Paper #D4BE9D
+   Parchment  #EDE2CF
+*/
+
+:root {
+  --walnut: #302622;
+  --oxblood: #67343a;
+  --tobacco: #9a704f;
+  --aged-paper: #d4be9d;
+  --parchment: #ede2cf;
+
+  --bg: #ede2cf;
+  --surface: #f5ede0;
+  --surface-muted: #e3d4bc;
+  --surface-hover: #e5d6be;
+  --border: #d4be9d;
+  --border-strong: #b89d76;
+  --text: #302622;
+  --text-muted: #4f3d34;
+  --text-subtle: #785b42;
+  --accent: #67343a;
+  --accent-hover: #51272c;
+  --accent-soft: rgba(103, 52, 58, 0.1);
+  --accent-text: #67343a;
+  --secondary: #9a704f;
+  --danger: #8b2635;
+  --danger-soft: rgba(139, 38, 53, 0.11);
+  --warning: #8f5c24;
+  --warning-soft: rgba(154, 112, 79, 0.18);
+  --success: #3e5c45;
+  --success-soft: rgba(62, 92, 69, 0.12);
+}
+
+.dark {
+  --bg: #231b18;
+  --surface: #302622;
+  --surface-muted: #3d302a;
+  --surface-hover: #463730;
+  --border: #4d3e36;
+  --border-strong: #6e5648;
+  --text: #ede2cf;
+  --text-muted: #d4be9d;
+  --text-subtle: #b69a79;
+  --accent: #8f4750;
+  --accent-hover: #a65761;
+  --accent-soft: rgba(143, 71, 80, 0.24);
+  --accent-text: #ecd0d3;
+  --secondary: #c09169;
+  --danger: #e28d96;
+  --danger-soft: rgba(143, 71, 80, 0.28);
+  --warning: #e0b984;
+  --warning-soft: rgba(154, 112, 79, 0.24);
+  --success: #a3c2a8;
+  --success-soft: rgba(62, 92, 69, 0.28);
+}
+
+@theme inline {
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
+  --font-sans: var(--font-sans), "DM Sans", system-ui, sans-serif;
+  --font-serif: var(--font-serif), "Cormorant Garamond", Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html,
+body {
+  background-color: var(--bg);
+  color: var(--text);
+}
+
+body {
+  letter-spacing: -0.005em;
+  background-image: radial-gradient(
+      circle at 12% 0%,
+      rgba(154, 112, 79, 0.09),
+      transparent 42%
+    ),
+    radial-gradient(circle at 88% 100%, rgba(103, 52, 58, 0.07), transparent 44%);
+  background-attachment: fixed;
+}
+
+.dark body {
+  background-image: radial-gradient(
+      circle at 15% 0%,
+      rgba(103, 52, 58, 0.22),
+      transparent 42%
+    ),
+    radial-gradient(circle at 88% 100%, rgba(154, 112, 79, 0.14), transparent 45%);
+}
+
+h1,
+.font-display {
+  font-family: var(--font-serif), "Cormorant Garamond", Georgia, serif;
+  letter-spacing: -0.015em;
+}
+
+h1 {
+  font-weight: 600;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Keep browser autofill aligned with Old Library surfaces */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--text);
+  -webkit-box-shadow: 0 0 0 1000px var(--surface) inset;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
+/* Warm editorial scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--secondary);
+}

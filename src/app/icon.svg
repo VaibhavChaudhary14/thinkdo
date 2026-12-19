@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Thinkdo Logo">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#67343A"/>
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="13.25" fill="none" stroke="#D4BE9D" stroke-opacity="0.45" stroke-width="1.5"/>
+  <path d="M32 11c.7 11.4 3.9 18.2 9 20.8 3.7 1.9 8.5 2.2 14 2.2-5.5 0-10.3.3-14 2.2-5.1 2.6-8.3 9.4-9 20.8-.7-11.4-3.9-18.2-9-20.8-3.7-1.9-8.5-2.2-14-2.2 5.5 0 10.3-.3 14-2.2 5.1-2.6 8.3-9.4 9-20.8Z" fill="#EDE2CF"/>
+</svg>
