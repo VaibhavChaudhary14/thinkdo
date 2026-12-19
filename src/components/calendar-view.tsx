@@ -14,34 +14,19 @@ import {
   subMonths,
 } from "date-fns";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { useWorkspace } from "@/components/workspace-provider";
 import { Button, Card, Select } from "@/components/ui/primitives";
 import { cn, TASK_PRIORITY_META } from "@/lib/utils";
-import type { Task } from "@/types/database";
 
 export function CalendarView() {
-  const supabase = React.useMemo(() => createClient(), []);
-  const { profile, projects, members, dataVersion, openTask, openQuickAdd } =
+  const { projects, members, tasks, assignees, openTask, openQuickAdd } =
     useWorkspace();
 
   const [month, setMonth] = React.useState(new Date());
-  const [tasks, setTasks] = React.useState<Task[]>([]);
-  const [assignees, setAssignees] = React.useState<Array<{ task_id: string; user_id: string }>>([]);
   const [projectFilter, setProjectFilter] = React.useState("all");
   const [memberFilter, setMemberFilter] = React.useState("all");
 
   const projectMap = React.useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
-
-  React.useEffect(() => {
-    Promise.all([
-      supabase.from("tasks").select("*").eq("team_id", profile.team_id),
-      supabase.from("task_assignees").select("task_id, user_id").eq("team_id", profile.team_id),
-    ]).then(([tRes, aRes]) => {
-      setTasks((tRes.data ?? []) as Task[]);
-      setAssignees((aRes.data ?? []) as Array<{ task_id: string; user_id: string }>);
-    });
-  }, [supabase, profile.team_id, dataVersion]);
 
   const assigneeMap = React.useMemo(() => {
     const map = new Map<string, string[]>();

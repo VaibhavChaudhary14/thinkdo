@@ -2,7 +2,25 @@
 
 import * as React from "react";
 import { createClient } from "@/lib/supabase/client";
-import type { Project, Team, UserProfile, WorkspaceSettings } from "@/types/database";
+import type {
+  ActivityLog,
+  NotificationItem,
+  Project,
+  Task,
+  Team,
+  UserProfile,
+  WorkspaceSettings,
+} from "@/types/database";
+
+export interface TaskAssigneeRow {
+  task_id: string;
+  user_id: string;
+}
+
+export interface ProjectMemberRow {
+  project_id: string;
+  user_id: string;
+}
 
 interface WorkspaceContextValue {
   profile: UserProfile;
@@ -10,6 +28,12 @@ interface WorkspaceContextValue {
   settings: WorkspaceSettings;
   members: UserProfile[];
   projects: Project[];
+  tasks: Task[];
+  assignees: TaskAssigneeRow[];
+  projectMembers: ProjectMemberRow[];
+  activities: ActivityLog[];
+  notifications: NotificationItem[];
+  tasksLoaded: boolean;
   unreadCount: number;
   realtimeConnected: boolean;
   dataVersion: number;
@@ -59,6 +83,12 @@ export function WorkspaceProvider({
   const [settings, setSettings] = React.useState<WorkspaceSettings>(initialSettings);
   const [members, setMembers] = React.useState<UserProfile[]>(initialMembers);
   const [projects, setProjects] = React.useState<Project[]>(initialProjects);
+  const [tasks, setTasks] = React.useState<Task[]>([]);
+  const [assignees, setAssignees] = React.useState<TaskAssigneeRow[]>([]);
+  const [projectMembers, setProjectMembers] = React.useState<ProjectMemberRow[]>([]);
+  const [activities, setActivities] = React.useState<ActivityLog[]>([]);
+  const [notifications, setNotifications] = React.useState<NotificationItem[]>([]);
+  const [tasksLoaded, setTasksLoaded] = React.useState(false);
   const [unreadCount, setUnreadCount] = React.useState<number>(initialUnreadCount);
   const [realtimeConnected, setRealtimeConnected] = React.useState(false);
   const [dataVersion, setDataVersion] = React.useState(0);
@@ -73,8 +103,10 @@ export function WorkspaceProvider({
 
   const debounceRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const fetchShellData = React.useCallback(async () => {
-    const [{ data: m }, { data: p }, { count }] = await Promise.all([
+  // Shared live workspace snapshot — fetched once in background and kept warm via Realtime.
+  // Switching between Dashboard, Projects, My Work, Calendar, Team, and Notifications renders instantaneously from memory.
+  const fetchWorkspaceSnapshot = React.useCallback(async () => {
+    const [mRes, pRes, tRes, aRes, pmRes, actRes, nRes] = await Promise.all([
       supabase
         .from("users")
         .select("*")
@@ -86,25 +118,60 @@ export function WorkspaceProvider({
         .eq("team_id", initialTeam.id)
         .order("created_at", { ascending: false }),
       supabase
+        .from("tasks")
+        .select("*")
+        .eq("team_id", initialTeam.id)
+        .order("due_date", { ascending: true, nullsFirst: false }),
+      supabase
+        .from("task_assignees")
+        .select("task_id, user_id")
+        .eq("team_id", initialTeam.id),
+      supabase
+        .from("project_members")
+        .select("project_id, user_id")
+        .eq("team_id", initialTeam.id),
+      supabase
+        .from("activity_logs")
+        .select("*")
+        .eq("team_id", initialTeam.id)
+        .order("created_at", { ascending: false })
+        .limit(20),
+      supabase
         .from("notifications")
-        .select("id", { count: "exact", head: true })
+        .select("*")
         .eq("user_id", initialProfile.id)
-        .eq("is_read", false),
+        .order("created_at", { ascending: false })
+        .limit(50),
     ]);
-    if (m) setMembers(m as UserProfile[]);
-    if (p) setProjects(p as Project[]);
-    if (typeof count === "number") setUnreadCount(count);
+
+    if (mRes.data) setMembers(mRes.data as UserProfile[]);
+    if (pRes.data) setProjects(pRes.data as Project[]);
+    if (tRes.data) setTasks(tRes.data as Task[]);
+    if (aRes.data) setAssignees(aRes.data as TaskAssigneeRow[]);
+    if (pmRes.data) setProjectMembers(pmRes.data as ProjectMemberRow[]);
+    if (actRes.data) setActivities(actRes.data as ActivityLog[]);
+    if (nRes.data) {
+      const list = nRes.data as NotificationItem[];
+      setNotifications(list);
+      setUnreadCount(list.filter((n) => !n.is_read).length);
+    }
+    setTasksLoaded(true);
   }, [supabase, initialTeam.id, initialProfile.id]);
+
+  // Preload shared snapshot once on initial mount
+  React.useEffect(() => {
+    void fetchWorkspaceSnapshot();
+  }, [fetchWorkspaceSnapshot]);
 
   const triggerRefresh = React.useCallback(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
       setDataVersion((v) => v + 1);
-      void fetchShellData();
-    }, 180);
-  }, [fetchShellData]);
+      void fetchWorkspaceSnapshot();
+    }, 120);
+  }, [fetchWorkspaceSnapshot]);
 
-  // Global keyboard shortcuts (Ctrl+K / Cmd+K for search, Q for quick add)
+  // Global keyboard shortcuts (Ctrl+K / Cmd+K for search)
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -194,6 +261,12 @@ export function WorkspaceProvider({
         settings,
         members,
         projects,
+        tasks,
+        assignees,
+        projectMembers,
+        activities,
+        notifications,
+        tasksLoaded,
         unreadCount,
         realtimeConnected,
         dataVersion,

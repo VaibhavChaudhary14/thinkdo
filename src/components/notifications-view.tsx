@@ -22,28 +22,21 @@ const TG_STATUS_STYLE: Record<string, string> = {
 
 export function NotificationsView() {
   const supabase = React.useMemo(() => createClient(), []);
-  const { profile, members, dataVersion, setUnreadCount, openTask } = useWorkspace();
+  const { profile, members, notifications: cachedItems, dataVersion, setUnreadCount, openTask, triggerRefresh } = useWorkspace();
   const isAdmin = profile.role === "admin";
 
   const [tab, setTab] = React.useState<"inbox" | "telegram">("inbox");
-  const [items, setItems] = React.useState<NotificationItem[]>([]);
+  const [items, setItems] = React.useState<NotificationItem[]>(cachedItems);
   const [tgLogs, setTgLogs] = React.useState<TelegramMessageLog[]>([]);
   const [retryingId, setRetryingId] = React.useState<string | null>(null);
 
   const memberMap = React.useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
 
+  React.useEffect(() => {
+    setItems(cachedItems);
+  }, [cachedItems]);
+
   const load = React.useCallback(async () => {
-    const { data } = await supabase
-      .from("notifications")
-      .select("*")
-      .eq("user_id", profile.id)
-      .order("created_at", { ascending: false })
-      .limit(50);
-
-    const list = (data ?? []) as NotificationItem[];
-    setItems(list);
-    setUnreadCount(list.filter((n) => !n.is_read).length);
-
     if (isAdmin) {
       const { data: logs } = await supabase
         .from("telegram_message_logs")
@@ -53,11 +46,20 @@ export function NotificationsView() {
         .limit(50);
       setTgLogs((logs ?? []) as TelegramMessageLog[]);
     }
-  }, [supabase, profile.id, profile.team_id, isAdmin, setUnreadCount]);
+    triggerRefresh();
+  }, [supabase, profile.team_id, isAdmin, triggerRefresh]);
 
   React.useEffect(() => {
-    void load();
-  }, [load, dataVersion]);
+    if (isAdmin) {
+      supabase
+        .from("telegram_message_logs")
+        .select("*")
+        .eq("team_id", profile.team_id)
+        .order("created_at", { ascending: false })
+        .limit(50)
+        .then(({ data }) => setTgLogs((data ?? []) as TelegramMessageLog[]));
+    }
+  }, [supabase, profile.team_id, isAdmin, dataVersion]);
 
   const markRead = async (item: NotificationItem) => {
     if (!item.is_read) {

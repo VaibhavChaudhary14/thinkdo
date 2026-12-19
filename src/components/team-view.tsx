@@ -34,12 +34,8 @@ import type { Task, UserProfile, UserRole } from "@/types/database";
 
 export function TeamView() {
   const supabase = React.useMemo(() => createClient(), []);
-  const { profile, team, members, projects, dataVersion, triggerRefresh } = useWorkspace();
+  const { profile, team, members, projects, tasks, assignees, projectMembers: projMembers, triggerRefresh } = useWorkspace();
   const isAdmin = profile.role === "admin";
-
-  const [tasks, setTasks] = React.useState<Task[]>([]);
-  const [assignees, setAssignees] = React.useState<Array<{ task_id: string; user_id: string }>>([]);
-  const [projMembers, setProjMembers] = React.useState<Array<{ project_id: string; user_id: string }>>([]);
 
   // Admin modals
   const [createOpen, setCreateOpen] = React.useState(false);
@@ -54,18 +50,6 @@ export function TeamView() {
 
   const [resetTarget, setResetTarget] = React.useState<UserProfile | null>(null);
   const [resetPw, setResetPw] = React.useState(() => generateTempPassword());
-
-  React.useEffect(() => {
-    Promise.all([
-      supabase.from("tasks").select("id, status, due_date, project_id"),
-      supabase.from("task_assignees").select("task_id, user_id").eq("team_id", profile.team_id),
-      supabase.from("project_members").select("project_id, user_id").eq("team_id", profile.team_id),
-    ]).then(([tRes, aRes, pmRes]) => {
-      setTasks((tRes.data ?? []) as Task[]);
-      setAssignees((aRes.data ?? []) as Array<{ task_id: string; user_id: string }>);
-      setProjMembers((pmRes.data ?? []) as Array<{ project_id: string; user_id: string }>);
-    });
-  }, [supabase, profile.team_id, dataVersion]);
 
   const callAdminFunction = async (payload: Record<string, unknown>) => {
     const { data: sessionData } = await supabase.auth.getSession();

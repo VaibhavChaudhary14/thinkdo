@@ -153,6 +153,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               key={item.href}
               href={item.href}
+              prefetch={true}
               onClick={() => setMobileOpen(false)}
               title={collapsed && !isMobile ? item.label : undefined}
               className={cn(
@@ -192,6 +193,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <Link
                     key={proj.id}
                     href={href}
+                    prefetch={true}
                     onClick={() => setMobileOpen(false)}
                     className={cn(
                       "flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors",

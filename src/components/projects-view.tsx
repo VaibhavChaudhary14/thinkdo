@@ -39,15 +39,25 @@ const STATUS_TABS: Array<{ key: "all" | ProjectStatus; label: string }> = [
 
 export function ProjectsView() {
   const supabase = React.useMemo(() => createClient(), []);
-  const { profile, settings, members, projects, dataVersion, triggerRefresh } =
+  const { profile, settings, members, projects, tasks, triggerRefresh } =
     useWorkspace();
 
   const [statusFilter, setStatusFilter] = React.useState<"all" | ProjectStatus>("all");
   const [search, setSearch] = React.useState("");
   const [createOpen, setCreateOpen] = React.useState(false);
-  const [taskCounts, setTaskCounts] = React.useState<
-    Map<string, { total: number; done: number; overdue: number }>
-  >(new Map());
+
+  const taskCounts = React.useMemo(() => {
+    const map = new Map<string, { total: number; done: number; overdue: number }>();
+    const today = new Date().toISOString().slice(0, 10);
+    for (const t of tasks) {
+      const cur = map.get(t.project_id) ?? { total: 0, done: 0, overdue: 0 };
+      cur.total++;
+      if (t.status === "completed") cur.done++;
+      else if (t.due_date && t.due_date < today) cur.overdue++;
+      map.set(t.project_id, cur);
+    }
+    return map;
+  }, [tasks]);
 
   // Form state
   const [name, setName] = React.useState("");
@@ -67,23 +77,6 @@ export function ProjectsView() {
     settings.allow_member_project_creation;
 
   const memberMap = React.useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
-
-  React.useEffect(() => {
-    supabase
-      .from("project_progress_view")
-      .select("project_id, total_tasks, completed_tasks, overdue_tasks")
-      .then(({ data }) => {
-        const map = new Map<string, { total: number; done: number; overdue: number }>();
-        for (const r of data ?? []) {
-          map.set(r.project_id, {
-            total: r.total_tasks,
-            done: r.completed_tasks,
-            overdue: r.overdue_tasks,
-          });
-        }
-        setTaskCounts(map);
-      });
-  }, [supabase, dataVersion]);
 
   const filtered = projects.filter((p) => {
     if (statusFilter === "all" && p.status === "archived") return false;

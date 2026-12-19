@@ -35,7 +35,7 @@ const BUCKETS: Array<{ key: BucketKey; label: string }> = [
 
 export function MyWorkView() {
   const supabase = React.useMemo(() => createClient(), []);
-  const { profile, members, projects, dataVersion, triggerRefresh, openTask, openQuickAdd } =
+  const { profile, members, projects, tasks, assignees, triggerRefresh, openTask, openQuickAdd } =
     useWorkspace();
 
   const [scope, setScope] = React.useState<"mine" | "team">("mine");
@@ -46,25 +46,8 @@ export function MyWorkView() {
   const [filterPriority, setFilterPriority] = React.useState("all");
   const [filterStatus, setFilterStatus] = React.useState("all");
 
-  const [tasks, setTasks] = React.useState<Task[]>([]);
-  const [assignees, setAssignees] = React.useState<Array<{ task_id: string; user_id: string }>>([]);
-
   const memberMap = React.useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
   const projectMap = React.useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
-
-  React.useEffect(() => {
-    Promise.all([
-      supabase
-        .from("tasks")
-        .select("*")
-        .eq("team_id", profile.team_id)
-        .order("due_date", { ascending: true, nullsFirst: false }),
-      supabase.from("task_assignees").select("task_id, user_id").eq("team_id", profile.team_id),
-    ]).then(([tRes, aRes]) => {
-      setTasks((tRes.data ?? []) as Task[]);
-      setAssignees((aRes.data ?? []) as Array<{ task_id: string; user_id: string }>);
-    });
-  }, [supabase, profile.team_id, dataVersion]);
 
   const assigneeMap = React.useMemo(() => {
     const map = new Map<string, string[]>();

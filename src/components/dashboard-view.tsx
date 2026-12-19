@@ -14,7 +14,6 @@ import {
   Loader2,
   Plus,
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { useWorkspace } from "@/components/workspace-provider";
 import { Avatar, AvatarStack } from "@/components/ui/avatar";
 import { Badge, Button, Card, ProgressBar } from "@/components/ui/primitives";
@@ -30,7 +29,7 @@ import {
   TASK_PRIORITY_META,
   TASK_STATUS_META,
 } from "@/lib/utils";
-import type { ActivityLog, NotificationItem, Project, Task } from "@/types/database";
+import type { Project, Task } from "@/types/database";
 
 interface DashboardTask extends Task {
   assignee_ids: string[];
@@ -39,67 +38,44 @@ interface DashboardTask extends Task {
 }
 
 export function DashboardView() {
-  const supabase = React.useMemo(() => createClient(), []);
-  const { profile, members, projects, dataVersion, openTask, openQuickAdd } =
-    useWorkspace();
+  const {
+    profile,
+    members,
+    projects,
+    tasks: rawTasks,
+    assignees,
+    activities: allActivities,
+    notifications: allNotifications,
+    tasksLoaded,
+    openTask,
+    openQuickAdd,
+  } = useWorkspace();
 
-  const [loading, setLoading] = React.useState(true);
-  const [tasks, setTasks] = React.useState<DashboardTask[]>([]);
-  const [activities, setActivities] = React.useState<ActivityLog[]>([]);
-  const [notifications, setNotifications] = React.useState<NotificationItem[]>([]);
-
+  const loading = !tasksLoaded;
   const memberMap = React.useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
   const projectMap = React.useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
-  const taskMap = React.useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
 
-  const loadData = React.useCallback(async () => {
-    const [tasksRes, assigneesRes, actRes, notifRes] = await Promise.all([
-      supabase
-        .from("tasks")
-        .select("*")
-        .eq("team_id", profile.team_id)
-        .order("due_date", { ascending: true, nullsFirst: false }),
-      supabase.from("task_assignees").select("task_id, user_id").eq("team_id", profile.team_id),
-      supabase
-        .from("activity_logs")
-        .select("*")
-        .eq("team_id", profile.team_id)
-        .order("created_at", { ascending: false })
-        .limit(12),
-      supabase
-        .from("notifications")
-        .select("*")
-        .eq("user_id", profile.id)
-        .order("created_at", { ascending: false })
-        .limit(6),
-    ]);
-
+  const tasks = React.useMemo<DashboardTask[]>(() => {
     const assMap = new Map<string, string[]>();
-    for (const row of assigneesRes.data ?? []) {
+    for (const row of assignees) {
       const list = assMap.get(row.task_id) ?? [];
       list.push(row.user_id);
       assMap.set(row.task_id, list);
     }
-
-    const enriched: DashboardTask[] = ((tasksRes.data ?? []) as Task[]).map((t) => {
+    return rawTasks.map((t) => {
       const proj = projectMap.get(t.project_id);
       return {
         ...t,
         assignee_ids: assMap.get(t.id) ?? [],
         project_name: proj?.name || "Project",
-        project_color: proj?.color || "#2563eb",
+        project_color: proj?.color || "#67343A",
       };
     });
+  }, [rawTasks, assignees, projectMap]);
 
-    setTasks(enriched);
-    setActivities((actRes.data ?? []) as ActivityLog[]);
-    setNotifications((notifRes.data ?? []) as NotificationItem[]);
-    setLoading(false);
-  }, [supabase, profile.team_id, profile.id, projectMap]);
-
-  React.useEffect(() => {
-    void loadData();
-  }, [loadData, dataVersion]);
+  const taskMap = React.useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
+  const activities = React.useMemo(() => allActivities.slice(0, 12), [allActivities]);
+  const notifications = React.useMemo(() => allNotifications.slice(0, 6), [allNotifications]);
 
   const activeProjects = projects.filter((p) => p.status === "active");
   const totalTasks = tasks.length;

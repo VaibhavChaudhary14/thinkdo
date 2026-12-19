@@ -72,14 +72,32 @@ type WorkspaceTab =
 export function ProjectWorkspaceView({ projectId }: { projectId: string }) {
   const router = useRouter();
   const supabase = React.useMemo(() => createClient(), []);
-  const { profile, members, dataVersion, triggerRefresh, openQuickAdd, openTask } =
-    useWorkspace();
+  const {
+    profile,
+    members,
+    projects: cachedProjects,
+    tasks: cachedTasks,
+    assignees: cachedAssignees,
+    dataVersion,
+    triggerRefresh,
+    openQuickAdd,
+    openTask,
+  } = useWorkspace();
+
+  const initialProj = React.useMemo(
+    () => cachedProjects.find((p) => p.id === projectId) ?? null,
+    [cachedProjects, projectId]
+  );
+  const initialTasks = React.useMemo(
+    () => cachedTasks.filter((t) => t.project_id === projectId),
+    [cachedTasks, projectId]
+  );
 
   const [tab, setTab] = React.useState<WorkspaceTab>("tasks");
-  const [loading, setLoading] = React.useState(true);
-  const [project, setProject] = React.useState<Project | null>(null);
-  const [tasks, setTasks] = React.useState<Task[]>([]);
-  const [assignees, setAssignees] = React.useState<Array<{ task_id: string; user_id: string }>>([]);
+  const [loading, setLoading] = React.useState(!initialProj);
+  const [project, setProject] = React.useState<Project | null>(initialProj);
+  const [tasks, setTasks] = React.useState<Task[]>(initialTasks);
+  const [assignees, setAssignees] = React.useState<Array<{ task_id: string; user_id: string }>>(cachedAssignees);
   const [milestones, setMilestones] = React.useState<ProjectMilestone[]>([]);
   const [projMembers, setProjMembers] = React.useState<ProjectMember[]>([]);
   const [projRoles, setProjRoles] = React.useState<ProjectRole[]>([]);
