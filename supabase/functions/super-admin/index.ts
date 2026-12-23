@@ -15,6 +15,16 @@ const json = (status: number, payload: Record<string, unknown>) =>
 
 const VALID_ROLES = new Set(["admin", "project_manager", "team_member"]);
 
+function slugify(input: string): string {
+  return (
+    input
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 36) || "workspace"
+  );
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   if (req.method !== "POST") return json(405, { error: "Method not allowed" });
@@ -53,7 +63,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     if (action === "overview") {
-      const [tRes, uRes, pRes, tkRes] = await Promise.all([
+      const [tRes, uRes, pRes, tkRes, mRes] = await Promise.all([
         admin.from("teams").select("id, name, slug, created_at").order("created_at"),
         admin
           .from("users")
@@ -63,6 +73,7 @@ Deno.serve(async (req: Request) => {
           .order("created_at"),
         admin.from("projects").select("id, team_id, name, status"),
         admin.from("tasks").select("id, team_id, status"),
+        admin.from("team_memberships").select("id, user_id, team_id, role, created_at").order("created_at"),
       ]);
       return json(200, {
         ok: true,
@@ -70,7 +81,76 @@ Deno.serve(async (req: Request) => {
         users: uRes.data ?? [],
         projects: pRes.data ?? [],
         tasks: tkRes.data ?? [],
+        memberships: mRes.data ?? [],
       });
+    }
+
+    if (action === "create_workspace") {
+      const name = String(body.name ?? "").trim();
+      const description = String(body.description ?? "").trim() || "Private collaborative workspace";
+      if (name.length < 2 || name.length > 120) {
+        return json(400, { error: "Workspace name must be 2-120 characters." });
+      }
+      const slug = `${slugify(name)}-${crypto.randomUUID().slice(0, 4)}`;
+      const { data: team, error: teamErr } = await admin
+        .from("teams")
+        .insert({ name, slug, description })
+        .select("id, name, slug, created_at")
+        .single();
+      if (teamErr || !team) {
+        return json(500, { error: teamErr?.message ?? "Failed to create workspace." });
+      }
+      await admin.from("workspace_settings").insert({
+        team_id: team.id,
+        workspace_name: name,
+        app_url: "https://thinkdoo.vercel.app",
+        timezone: "Asia/Kolkata",
+        allow_member_project_creation: false,
+        allow_member_reassign: true,
+        telegram_enabled: true,
+        whatsapp_enabled: false,
+        whatsapp_reminder_hours_before: 24,
+        whatsapp_default_country_code: "+91",
+      });
+      await admin.from("team_memberships").upsert(
+        { user_id: callerId, team_id: team.id, role: "admin" },
+        { onConflict: "user_id,team_id" }
+      );
+      return json(201, { ok: true, team });
+    }
+
+    if (action === "add_membership") {
+      const userId = String(body.user_id ?? "");
+      const teamId = String(body.team_id ?? "");
+      const role = String(body.role ?? "team_member");
+      if (!userId || !teamId || !VALID_ROLES.has(role)) return json(400, { error: "Invalid input" });
+      const { data: team } = await admin.from("teams").select("id").eq("id", teamId).maybeSingle();
+      if (!team) return json(404, { error: "Target workspace not found." });
+      const { data: target } = await admin.from("users").select("id").eq("id", userId).maybeSingle();
+      if (!target) return json(404, { error: "User not found." });
+      const { error: memErr } = await admin.from("team_memberships").upsert(
+        { user_id: userId, team_id: teamId, role },
+        { onConflict: "user_id,team_id" }
+      );
+      if (memErr) return json(500, { error: memErr.message });
+      return json(200, { ok: true });
+    }
+
+    if (action === "remove_membership") {
+      const userId = String(body.user_id ?? "");
+      const teamId = String(body.team_id ?? "");
+      if (!userId || !teamId) return json(400, { error: "user_id and team_id required" });
+      const { data: target } = await admin
+        .from("users")
+        .select("id, team_id")
+        .eq("id", userId)
+        .maybeSingle();
+      if (!target) return json(404, { error: "User not found." });
+      if (target.team_id === teamId) {
+        return json(400, { error: "Cannot remove a user's currently active workspace. Switch or move them first." });
+      }
+      await admin.from("team_memberships").delete().eq("user_id", userId).eq("team_id", teamId);
+      return json(200, { ok: true });
     }
 
     if (action === "move_user") {
@@ -87,6 +167,10 @@ Deno.serve(async (req: Request) => {
         .maybeSingle();
       if (!target) return json(404, { error: "User not found." });
       await admin.from("users").update({ team_id: teamId, role }).eq("id", userId);
+      await admin.from("team_memberships").upsert(
+        { user_id: userId, team_id: teamId, role },
+        { onConflict: "user_id,team_id" }
+      );
       await admin.from("notification_preferences").update({ team_id: teamId }).eq("user_id", userId);
       await admin.auth.admin.updateUserById(userId, {
         app_metadata: { team_id: teamId, role, is_super_admin: Boolean(target.is_super_admin) },
@@ -108,6 +192,10 @@ Deno.serve(async (req: Request) => {
         return json(400, { error: "Keep admin role on your own Super Admin account." });
       }
       await admin.from("users").update({ role }).eq("id", userId);
+      await admin.from("team_memberships").upsert(
+        { user_id: userId, team_id: target.team_id, role },
+        { onConflict: "user_id,team_id" }
+      );
       await admin.auth.admin.updateUserById(userId, {
         app_metadata: { team_id: target.team_id, role, is_super_admin: Boolean(target.is_super_admin) },
       });

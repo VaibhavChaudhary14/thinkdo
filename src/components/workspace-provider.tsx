@@ -9,6 +9,7 @@ import type {
   Task,
   Team,
   UserProfile,
+  WorkspaceOption,
   WorkspaceSettings,
 } from "@/types/database";
 
@@ -25,6 +26,9 @@ export interface ProjectMemberRow {
 interface WorkspaceContextValue {
   profile: UserProfile;
   team: Team;
+  workspaces: WorkspaceOption[];
+  switchingWorkspace: boolean;
+  switchWorkspace: (teamId: string) => Promise<void>;
   settings: WorkspaceSettings;
   members: UserProfile[];
   projects: Project[];
@@ -66,6 +70,7 @@ export function WorkspaceProvider({
   initialSettings,
   initialMembers,
   initialProjects,
+  initialWorkspaces,
   initialUnreadCount,
   children,
 }: {
@@ -74,12 +79,15 @@ export function WorkspaceProvider({
   initialSettings: WorkspaceSettings;
   initialMembers: UserProfile[];
   initialProjects: Project[];
+  initialWorkspaces: WorkspaceOption[];
   initialUnreadCount: number;
   children: React.ReactNode;
 }) {
   const supabase = React.useMemo(() => createClient(), []);
   const [profile] = React.useState<UserProfile>(initialProfile);
   const [team] = React.useState<Team>(initialTeam);
+  const [workspaces] = React.useState<WorkspaceOption[]>(initialWorkspaces);
+  const [switchingWorkspace, setSwitchingWorkspace] = React.useState(false);
   const [settings, setSettings] = React.useState<WorkspaceSettings>(initialSettings);
   const [members, setMembers] = React.useState<UserProfile[]>(initialMembers);
   const [projects, setProjects] = React.useState<Project[]>(initialProjects);
@@ -253,11 +261,35 @@ export function WorkspaceProvider({
   const openTask = React.useCallback((taskId: string) => setActiveTaskId(taskId), []);
   const closeTask = React.useCallback(() => setActiveTaskId(null), []);
 
+  const switchWorkspace = React.useCallback(
+    async (targetTeamId: string) => {
+      if (!targetTeamId || targetTeamId === team.id || switchingWorkspace) return;
+      setSwitchingWorkspace(true);
+      try {
+        const { error } = await supabase.rpc("switch_workspace", {
+          target_team_id: targetTeamId,
+        });
+        if (error) {
+          throw new Error(error.message);
+        }
+        window.location.assign("/");
+      } catch (err) {
+        setSwitchingWorkspace(false);
+        const { toast } = await import("sonner");
+        toast.error(err instanceof Error ? err.message : "Failed to switch workspace.");
+      }
+    },
+    [supabase, team.id, switchingWorkspace]
+  );
+
   return (
     <WorkspaceContext.Provider
       value={{
         profile,
         team,
+        workspaces,
+        switchingWorkspace,
+        switchWorkspace,
         settings,
         members,
         projects,

@@ -1,17 +1,21 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import {
   ArrowRightLeft,
   Building2,
   Crown,
   KeyRound,
   MessageCircle,
+  Plus,
   RefreshCw,
   Trash2,
   UserCheck,
   UserMinus,
+  UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
@@ -42,7 +46,16 @@ interface AdminUser {
   created_at: string;
 }
 
+interface AdminMembership {
+  id: string;
+  user_id: string;
+  team_id: string;
+  role: UserRole;
+  created_at: string;
+}
+
 export function SuperAdminView() {
+  const router = useRouter();
   const supabase = React.useMemo(() => createClient(), []);
   const { profile, triggerRefresh } = useWorkspace();
 
@@ -51,7 +64,14 @@ export function SuperAdminView() {
   const [users, setUsers] = React.useState<AdminUser[]>([]);
   const [projects, setProjects] = React.useState<Array<{ id: string; team_id: string; name: string; status: string }>>([]);
   const [tasks, setTasks] = React.useState<Array<{ id: string; team_id: string; status: string }>>([]);
+  const [memberships, setMemberships] = React.useState<AdminMembership[]>([]);
 
+  const [createOpen, setCreateOpen] = React.useState(false);
+  const [newWsName, setNewWsName] = React.useState("");
+  const [newWsDesc, setNewWsDesc] = React.useState("");
+  const [grantTarget, setGrantTarget] = React.useState<AdminUser | null>(null);
+  const [grantTeamId, setGrantTeamId] = React.useState("");
+  const [grantRole, setGrantRole] = React.useState<UserRole>("team_member");
   const [renameTarget, setRenameTarget] = React.useState<AdminTeam | null>(null);
   const [renameValue, setRenameValue] = React.useState("");
   const [moveTarget, setMoveTarget] = React.useState<AdminUser | null>(null);
@@ -92,6 +112,7 @@ export function SuperAdminView() {
       setUsers((data.users ?? []) as AdminUser[]);
       setProjects((data.projects ?? []) as Array<{ id: string; team_id: string; name: string; status: string }>);
       setTasks((data.tasks ?? []) as Array<{ id: string; team_id: string; status: string }>);
+      setMemberships((data.memberships ?? []) as AdminMembership[]);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to load Super Admin overview.");
     } finally {
@@ -104,6 +125,75 @@ export function SuperAdminView() {
   }, [loadOverview]);
 
   const teamMap = React.useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
+  const membershipsByUser = React.useMemo(() => {
+    const map = new Map<string, AdminMembership[]>();
+    for (const m of memberships) {
+      const list = map.get(m.user_id) ?? [];
+      list.push(m);
+      map.set(m.user_id, list);
+    }
+    return map;
+  }, [memberships]);
+
+  const handleCreateWorkspace = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newWsName.trim()) return;
+    setBusy(true);
+    try {
+      await callSuperAdmin({
+        action: "create_workspace",
+        name: newWsName.trim(),
+        description: newWsDesc.trim(),
+      });
+      toast.success(`Created workspace "${newWsName.trim()}".`);
+      setCreateOpen(false);
+      setNewWsName("");
+      setNewWsDesc("");
+      await loadOverview();
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to create workspace.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleGrantMembership = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!grantTarget || !grantTeamId) return;
+    setBusy(true);
+    try {
+      await callSuperAdmin({
+        action: "add_membership",
+        user_id: grantTarget.id,
+        team_id: grantTeamId,
+        role: grantRole,
+      });
+      toast.success(
+        `Added ${grantTarget.full_name} to ${teamMap.get(grantTeamId)?.name || "workspace"}.`
+      );
+      setGrantTarget(null);
+      await loadOverview();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to grant workspace access.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRemoveMembership = async (userId: string, teamId: string) => {
+    try {
+      await callSuperAdmin({
+        action: "remove_membership",
+        user_id: userId,
+        team_id: teamId,
+      });
+      toast.success("Removed workspace membership.");
+      await loadOverview();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to remove membership.");
+    }
+  };
 
   const handleRenameWorkspace = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -221,10 +311,16 @@ export function SuperAdminView() {
             Manage all workspaces, users, roles, transfers, and passwords across Thinkdo.
           </p>
         </div>
-        <Button size="sm" variant="outline" onClick={() => void loadOverview()}>
-          <RefreshCw className="h-3.5 w-3.5" />
-          Refresh
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button size="sm" onClick={() => setCreateOpen(true)}>
+            <Plus className="h-3.5 w-3.5" />
+            Create Workspace
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => void loadOverview()}>
+            <RefreshCw className="h-3.5 w-3.5" />
+            Refresh
+          </Button>
+        </div>
       </div>
 
       {/* Platform KPIs */}
@@ -370,6 +466,35 @@ export function SuperAdminView() {
                       <div className="font-mono text-[10px] text-[var(--text-subtle)]">
                         {ws?.slug}
                       </div>
+                      {(() => {
+                        const extra = (membershipsByUser.get(u.id) ?? []).filter(
+                          (m) => m.team_id !== u.team_id
+                        );
+                        if (extra.length === 0) return null;
+                        return (
+                          <div className="mt-1.5 flex flex-wrap gap-1">
+                            {extra.map((m) => {
+                              const tName = teamMap.get(m.team_id)?.name || "Workspace";
+                              return (
+                                <span
+                                  key={m.id}
+                                  className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-2 py-0.5 text-[10px] text-[var(--text-muted)]"
+                                >
+                                  <span>{tName}</span>
+                                  <button
+                                    type="button"
+                                    title={`Remove access to ${tName}`}
+                                    onClick={() => void handleRemoveMembership(u.id, m.team_id)}
+                                    className="hover:text-[var(--danger)] cursor-pointer"
+                                  >
+                                    <X className="h-2.5 w-2.5" />
+                                  </button>
+                                </span>
+                              );
+                            })}
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td className="px-4 py-3">
                       <Select
@@ -398,6 +523,19 @@ export function SuperAdminView() {
                         <Button
                           size="sm"
                           variant="outline"
+                          title="Grant access to another workspace"
+                          onClick={() => {
+                            setGrantTarget(u);
+                            setGrantTeamId(teams.find((t) => t.id !== u.team_id)?.id || u.team_id);
+                            setGrantRole("team_member");
+                          }}
+                        >
+                          <UserPlus className="h-3 w-3" />
+                          Add
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
                           onClick={() => {
                             setMoveTarget(u);
                             setMoveTeamId(teams.find((t) => t.id !== u.team_id)?.id || u.team_id);
@@ -406,6 +544,19 @@ export function SuperAdminView() {
                         >
                           <ArrowRightLeft className="h-3 w-3" />
                           Move
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          title="Grant access to another workspace"
+                          onClick={() => {
+                            setGrantTarget(u);
+                            setGrantTeamId(teams.find((t) => t.id !== u.team_id)?.id || u.team_id);
+                            setGrantRole("team_member");
+                          }}
+                        >
+                          <UserPlus className="h-3 w-3" />
+                          Add
                         </Button>
                         <Button
                           size="sm"
@@ -440,6 +591,89 @@ export function SuperAdminView() {
           </table>
         </div>
       </Card>
+
+      {/* Create Workspace Modal */}
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Create Workspace"
+        description="Spin up a new workspace without registering a new user account."
+      >
+        <form onSubmit={handleCreateWorkspace} className="space-y-4">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
+              Workspace Name
+            </label>
+            <Input
+              required
+              minLength={2}
+              maxLength={120}
+              value={newWsName}
+              onChange={(e) => setNewWsName(e.target.value)}
+              placeholder="e.g. Client Studio"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
+              Description (optional)
+            </label>
+            <Input
+              value={newWsDesc}
+              onChange={(e) => setNewWsDesc(e.target.value)}
+              placeholder="Private collaborative workspace"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={busy}>
+              Create Workspace
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Grant Workspace Access Modal */}
+      <Modal
+        open={Boolean(grantTarget)}
+        onClose={() => setGrantTarget(null)}
+        title={`Add ${grantTarget?.full_name || ""} to Workspace`}
+        description="Grant this user access to an additional workspace so they can switch between them in the sidebar."
+      >
+        <form onSubmit={handleGrantMembership} className="space-y-4">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
+              Workspace
+            </label>
+            <Select value={grantTeamId} onChange={(e) => setGrantTeamId(e.target.value)}>
+              {teams.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
+              Role in Workspace
+            </label>
+            <Select value={grantRole} onChange={(e) => setGrantRole(e.target.value as UserRole)}>
+              <option value="team_member">Team Member</option>
+              <option value="project_manager">Project Manager</option>
+              <option value="admin">Admin</option>
+            </Select>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setGrantTarget(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={busy}>
+              Grant Access
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Rename Workspace Modal */}
       <Modal

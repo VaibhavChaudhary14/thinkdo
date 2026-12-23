@@ -34,6 +34,22 @@ export interface Team {
   updated_at: string;
 }
 
+export interface TeamMembership {
+  id: string;
+  user_id: string;
+  team_id: string;
+  role: UserRole;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkspaceOption {
+  id: string;
+  name: string;
+  slug: string;
+  role: UserRole;
+}
+
 export interface UserProfile {
   id: string;
   team_id: string;

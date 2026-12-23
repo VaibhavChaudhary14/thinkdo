@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
   Bell,
+  Building2,
   CalendarDays,
   CheckSquare,
   Crown,
@@ -25,7 +26,7 @@ import {
 } from "lucide-react";
 import { useWorkspace } from "@/components/workspace-provider";
 import { Avatar } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/primitives";
+import { Button, Select } from "@/components/ui/primitives";
 import { StarMark } from "@/components/ui/star-mark";
 import { GlobalSearchModal } from "@/components/global-search";
 import { QuickAddTaskModal } from "@/components/quick-add-task";
@@ -48,6 +49,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { resolvedTheme, setTheme } = useTheme();
   const {
     profile,
+    team,
+    workspaces,
+    switchingWorkspace,
+    switchWorkspace,
     projects,
     unreadCount,
     openSearch,
@@ -141,6 +146,46 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ) : (
               <PanelLeftClose className="h-4 w-4" />
             )}
+          </button>
+        )}
+      </div>
+
+      {/* Workspace switcher */}
+      <div className="px-2.5 pt-2.5 shrink-0">
+        {!collapsed || isMobile ? (
+          <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/50 px-2.5 py-1.5">
+            <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-subtle)]">
+              <Building2 className="h-3 w-3 text-[var(--accent-text)]" />
+              <span>Workspace</span>
+            </div>
+            {workspaces.length > 1 ? (
+              <Select
+                value={team.id}
+                disabled={switchingWorkspace}
+                onChange={(e) => void switchWorkspace(e.target.value)}
+                aria-label="Switch workspace"
+                className="mt-1 h-7 border-0 bg-transparent px-0 text-xs font-semibold text-[var(--text)] shadow-none focus:ring-0"
+              >
+                {workspaces.map((ws) => (
+                  <option key={ws.id} value={ws.id}>
+                    {ws.name}
+                  </option>
+                ))}
+              </Select>
+            ) : (
+              <div className="mt-0.5 truncate text-xs font-semibold text-[var(--text)]">
+                {team.name}
+              </div>
+            )}
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setCollapsed(false)}
+            title={`Workspace: ${team.name}`}
+            className="flex w-full items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/50 p-2 text-[var(--accent-text)] hover:bg-[var(--surface-hover)] cursor-pointer"
+          >
+            <Building2 className="h-4 w-4" />
           </button>
         )}
       </div>

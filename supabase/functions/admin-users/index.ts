@@ -169,6 +169,11 @@ Deno.serve(async (req: Request) => {
         return json(500, { error: profileErr.message });
       }
 
+      await admin.from("team_memberships").upsert(
+        { user_id: newUserId, team_id: caller.team_id, role },
+        { onConflict: "user_id,team_id" }
+      );
+
       await admin.from("notification_preferences").insert({
         user_id: newUserId,
         team_id: caller.team_id,
