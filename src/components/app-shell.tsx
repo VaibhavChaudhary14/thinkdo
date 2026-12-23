@@ -250,7 +250,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="flex min-h-screen bg-[var(--bg)]">
+    <div className="flex min-h-screen w-full overflow-x-clip bg-[var(--bg)]">
       {/* Desktop sidebar */}
       <aside
         className={cn(
@@ -275,11 +275,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ) : null}
 
       {/* Main area */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-15 items-center gap-3 border-b border-[var(--border)] bg-[var(--surface)]/92 px-4 lg:px-6 backdrop-blur-md">
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
+        <header className="sticky top-0 z-30 flex h-15 w-full min-w-0 items-center gap-2 sm:gap-3 border-b border-[var(--border)] bg-[var(--surface)]/92 px-3 sm:px-4 lg:px-6 backdrop-blur-md">
           <button
             onClick={() => setMobileOpen(true)}
-            className="lg:hidden rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--surface-hover)] cursor-pointer"
+            className="lg:hidden shrink-0 rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--surface-hover)] cursor-pointer"
             aria-label="Open menu"
           >
             <Menu className="h-5 w-5" />
@@ -288,31 +288,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* Search trigger */}
           <button
             onClick={openSearch}
-            className="flex h-9 w-full max-w-sm items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 text-xs text-[var(--text-subtle)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+            className="flex h-9 min-w-0 flex-1 sm:max-w-sm items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 sm:px-3 text-xs text-[var(--text-subtle)] hover:border-[var(--border-strong)] transition-colors cursor-pointer"
           >
             <Search className="h-3.5 w-3.5 shrink-0" />
-            <span className="flex-1 text-left truncate">
-              Search projects, tasks, people...
+            <span className="flex-1 min-w-0 text-left truncate">
+              <span className="hidden sm:inline">Search projects, tasks, people...</span>
+              <span className="sm:hidden">Search...</span>
             </span>
-            <kbd className="hidden sm:inline-flex items-center rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-subtle)]">
+            <kbd className="hidden sm:inline-flex shrink-0 items-center rounded border border-[var(--border)] bg-[var(--surface)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--text-subtle)]">
               Ctrl K
             </kbd>
           </button>
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
             <Button
               size="sm"
               onClick={() => openQuickAdd()}
-              className="gap-1.5"
+              className="gap-1 px-2.5 sm:px-3 shrink-0"
+              aria-label="Quick add task"
             >
-              <Plus className="h-3.5 w-3.5" />
+              <Plus className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden sm:inline">Quick Add Task</span>
-              <span className="sm:hidden">Task</span>
             </Button>
 
             <button
               onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] cursor-pointer"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)] cursor-pointer"
               aria-label="Toggle theme"
               title="Toggle light/dark theme"
             >
@@ -325,7 +326,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             <Link
               href="/notifications"
-              className="relative inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+              className="relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
               aria-label="Notifications"
             >
               <Bell className="h-4 w-4" />

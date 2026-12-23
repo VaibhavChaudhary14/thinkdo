@@ -10,6 +10,7 @@ import { AvatarStack } from "@/components/ui/avatar";
 import { Badge, Button, Card, Input, Select } from "@/components/ui/primitives";
 import {
   cn,
+  canTransitionTaskStatus,
   formatShortDate,
   isDateDueToday,
   isDateDueTomorrow,
@@ -97,6 +98,11 @@ export function MyWorkView() {
 
   const handleToggleComplete = async (t: Task) => {
     const next: TaskStatus = t.status === "completed" ? "to_do" : "completed";
+    const check = canTransitionTaskStatus(t.status, next, profile.role);
+    if (!check.allowed) {
+      toast.error(check.reason || "Status transition not allowed.");
+      return;
+    }
     const { error } = await supabase.from("tasks").update({ status: next }).eq("id", t.id);
     if (error) {
       toast.error(error.message);

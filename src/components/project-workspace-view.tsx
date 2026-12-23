@@ -16,6 +16,7 @@ import {
   ListChecks,
   Paperclip,
   Plus,
+  Table2,
   Trash2,
   Upload,
   Users,
@@ -36,6 +37,7 @@ import {
 } from "@/components/ui/primitives";
 import {
   cn,
+  canTransitionTaskStatus,
   formatActionLabel,
   formatFileSize,
   formatShortDate,
@@ -46,6 +48,8 @@ import {
   TASK_STATUS_META,
   TASK_STATUS_ORDER,
 } from "@/lib/utils";
+import { FilePreviewModal } from "@/components/file-preview-modal";
+import { SpreadsheetView } from "@/components/spreadsheet-view";
 import type {
   ActivityLog,
   MilestoneStatus,
@@ -63,6 +67,7 @@ import type {
 type WorkspaceTab =
   | "tasks"
   | "board"
+  | "sheets"
   | "overview"
   | "timeline"
   | "members"
@@ -125,6 +130,7 @@ export function ProjectWorkspaceView({ projectId }: { projectId: string }) {
   const [addMemberResp, setAddMemberResp] = React.useState("");
   const [uploading, setUploading] = React.useState(false);
   const [dragTaskId, setDragTaskId] = React.useState<string | null>(null);
+  const [previewAttachment, setPreviewAttachment] = React.useState<TaskAttachment | null>(null);
 
   const memberMap = React.useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
   const roleMap = React.useMemo(() => new Map(projRoles.map((r) => [r.id, r])), [projRoles]);
@@ -229,6 +235,11 @@ export function ProjectWorkspaceView({ projectId }: { projectId: string }) {
 
   const toggleComplete = async (t: Task) => {
     const nextStatus: TaskStatus = t.status === "completed" ? "to_do" : "completed";
+    const check = canTransitionTaskStatus(t.status, nextStatus, profile.role);
+    if (!check.allowed) {
+      toast.error(check.reason || "Status transition not allowed.");
+      return;
+    }
     const { data, error } = await supabase
       .from("tasks")
       .update({ status: nextStatus })
@@ -252,7 +263,12 @@ export function ProjectWorkspaceView({ projectId }: { projectId: string }) {
       project_id: projectId,
       task_id: t.id,
       actor_id: profile.id,
-      action: nextStatus === "completed" ? "completed_task" : "updated_status",
+      action:
+        t.status === "completed"
+          ? "reopened_task"
+          : nextStatus === "completed"
+          ? "completed_task"
+          : "updated_status",
       entity_type: "task",
       entity_id: t.id,
       field_name: "status",
@@ -266,6 +282,11 @@ export function ProjectWorkspaceView({ projectId }: { projectId: string }) {
   const moveTaskStatus = async (taskId: string, nextStatus: TaskStatus) => {
     const target = tasks.find((t) => t.id === taskId);
     if (!target || target.status === nextStatus) return;
+    const check = canTransitionTaskStatus(target.status, nextStatus, profile.role);
+    if (!check.allowed) {
+      toast.error(check.reason || "Status transition not allowed.");
+      return;
+    }
     const { data, error } = await supabase
       .from("tasks")
       .update({ status: nextStatus })
@@ -281,7 +302,12 @@ export function ProjectWorkspaceView({ projectId }: { projectId: string }) {
       project_id: projectId,
       task_id: taskId,
       actor_id: profile.id,
-      action: nextStatus === "completed" ? "completed_task" : "updated_status",
+      action:
+        target.status === "completed"
+          ? "reopened_task"
+          : nextStatus === "completed"
+          ? "completed_task"
+          : "updated_status",
       entity_type: "task",
       entity_id: taskId,
       field_name: "status",
@@ -502,6 +528,7 @@ export function ProjectWorkspaceView({ projectId }: { projectId: string }) {
   const tabs: Array<{ id: WorkspaceTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: "tasks", label: "Tasks & Subtasks", icon: ListChecks },
     { id: "board", label: "Kanban Board", icon: Kanban },
+    { id: "sheets", label: "Sheets", icon: Table2 },
     { id: "overview", label: "Overview", icon: Layers },
     { id: "timeline", label: "Timeline", icon: Calendar },
     { id: "members", label: "Members", icon: Users },
@@ -1238,6 +1265,9 @@ export function ProjectWorkspaceView({ projectId }: { projectId: string }) {
         </div>
       ) : null}
 
+      {/* TAB: SPREADSHEETS */}
+      {tab === "sheets" ? <SpreadsheetView projectId={projectId} /> : null}
+
       {/* TAB: FILES */}
       {tab === "files" ? (
         <Card className="p-5 space-y-4">
@@ -1263,18 +1293,17 @@ export function ProjectWorkspaceView({ projectId }: { projectId: string }) {
           ) : (
             <div className="divide-y divide-[var(--border)]">
               {attachments.map((att) => (
-                <a
+                <button
                   key={att.id}
-                  href={`/api/attachments/${att.id}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center justify-between gap-3 py-3 text-xs hover:text-[var(--accent)]"
+                  type="button"
+                  onClick={() => setPreviewAttachment(att)}
+                  className="flex w-full items-center justify-between gap-3 py-3 text-left text-xs hover:text-[var(--accent-text)] cursor-pointer transition-colors"
                 >
                   <span className="truncate font-medium">{att.file_name}</span>
                   <span className="shrink-0 text-[var(--text-subtle)] tabular-nums">
-                    {formatFileSize(att.file_size)}
+                    {formatFileSize(att.file_size)} · Preview
                   </span>
-                </a>
+                </button>
               ))}
             </div>
           )}
@@ -1360,6 +1389,10 @@ export function ProjectWorkspaceView({ projectId }: { projectId: string }) {
           </div>
         </form>
       </Modal>
+      <FilePreviewModal
+        attachment={previewAttachment}
+        onClose={() => setPreviewAttachment(null)}
+      />
     </div>
   );
 }

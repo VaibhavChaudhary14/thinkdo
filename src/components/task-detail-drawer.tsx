@@ -33,15 +33,18 @@ import {
 } from "@/components/ui/primitives";
 import {
   cn,
+  canTransitionTaskStatus,
   formatActionLabel,
   formatFileSize,
   formatShortDate,
+  getAllowedNextStatuses,
   isDateOverdue,
   TASK_PRIORITY_META,
   TASK_PRIORITY_ORDER,
   TASK_STATUS_META,
   TASK_STATUS_ORDER,
 } from "@/lib/utils";
+import { FilePreviewModal } from "@/components/file-preview-modal";
 import type {
   ActivityLog,
   Task,
@@ -84,6 +87,7 @@ export function TaskDetailDrawer() {
   const [newComment, setNewComment] = React.useState("");
   const [newDepId, setNewDepId] = React.useState("");
   const [uploading, setUploading] = React.useState(false);
+  const [previewAttachment, setPreviewAttachment] = React.useState<TaskAttachment | null>(null);
 
   const memberMap = React.useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
 
@@ -344,12 +348,21 @@ export function TaskDetailDrawer() {
 
   const toggleSubtaskStatus = async (sub: Task) => {
     const nextStatus: TaskStatus = sub.status === "completed" ? "to_do" : "completed";
-    const { data } = await supabase
+    const check = canTransitionTaskStatus(sub.status, nextStatus, profile.role);
+    if (!check.allowed) {
+      toast.error(check.reason || "Status transition not allowed.");
+      return;
+    }
+    const { data, error } = await supabase
       .from("tasks")
       .update({ status: nextStatus })
       .eq("id", sub.id)
       .select("*")
       .maybeSingle();
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
     if (data) {
       setSubtasks((prev) => prev.map((s) => (s.id === sub.id ? (data as Task) : s)));
       triggerRefresh();
@@ -677,12 +690,27 @@ export function TaskDetailDrawer() {
                   </label>
                   <Select
                     value={task.status}
+                    disabled={
+                      task.status === "completed" &&
+                      profile.role === "team_member"
+                    }
                     onChange={(e) => {
                       const next = e.target.value as TaskStatus;
+                      const check = canTransitionTaskStatus(task.status, next, profile.role);
+                      if (!check.allowed) {
+                        toast.error(check.reason || "Status transition not allowed.");
+                        return;
+                      }
+                      const auditAction =
+                        task.status === "completed" && next !== "completed"
+                          ? "reopened_task"
+                          : next === "completed"
+                          ? "completed_task"
+                          : "updated_status";
                       void updateTaskFields(
                         { status: next },
                         {
-                          action: next === "completed" ? "completed_task" : "updated_status",
+                          action: auditAction,
                           field: "status",
                           oldValue: task.status,
                           newValue: next,
@@ -690,12 +718,21 @@ export function TaskDetailDrawer() {
                       );
                     }}
                   >
-                    {TASK_STATUS_ORDER.map((st) => (
-                      <option key={st} value={st}>
-                        {TASK_STATUS_META[st].label}
-                      </option>
-                    ))}
+                    {TASK_STATUS_ORDER.map((st) => {
+                      const allowed = getAllowedNextStatuses(task.status, profile.role).includes(st);
+                      return (
+                        <option key={st} value={st} disabled={!allowed}>
+                          {TASK_STATUS_META[st].label}
+                          {!allowed ? " (locked)" : ""}
+                        </option>
+                      );
+                    })}
                   </Select>
+                  {task.status === "completed" && profile.role === "team_member" ? (
+                    <p className="mt-1 text-[10px] text-[var(--text-subtle)]">
+                      Completed tasks can only be reopened by an Admin or Project Manager.
+                    </p>
+                  ) : null}
                 </div>
 
                 <div>
@@ -1019,20 +1056,19 @@ export function TaskDetailDrawer() {
                 {attachments.length > 0 ? (
                   <div className="space-y-1.5">
                     {attachments.map((att) => (
-                      <a
+                      <button
                         key={att.id}
-                        href={`/api/attachments/${att.id}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border)] px-3 py-2 text-xs hover:bg-[var(--surface-hover)]"
+                        type="button"
+                        onClick={() => setPreviewAttachment(att)}
+                        className="flex w-full items-center justify-between gap-2 rounded-lg border border-[var(--border)] px-3 py-2 text-left text-xs hover:bg-[var(--surface-hover)] cursor-pointer transition-colors"
                       >
-                        <span className="truncate font-medium text-[var(--text)]">
+                        <span className="truncate font-medium text-[var(--text)] hover:text-[var(--accent-text)]">
                           {att.file_name}
                         </span>
                         <span className="shrink-0 text-[var(--text-subtle)] tabular-nums">
-                          {formatFileSize(att.file_size)}
+                          {formatFileSize(att.file_size)} · Preview
                         </span>
-                      </a>
+                      </button>
                     ))}
                   </div>
                 ) : null}
@@ -1137,6 +1173,10 @@ export function TaskDetailDrawer() {
           )}
         </div>
       </div>
+      <FilePreviewModal
+        attachment={previewAttachment}
+        onClose={() => setPreviewAttachment(null)}
+      />
     </div>
   );
 }

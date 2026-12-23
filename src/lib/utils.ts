@@ -259,6 +259,7 @@ export function formatActionLabel(action: string): string {
     created_task: "created task",
     updated_task: "updated task",
     completed_task: "completed",
+    reopened_task: "reopened",
     assigned_task: "assigned",
     reassigned_task: "reassigned",
     changed_deadline: "updated deadline for",
@@ -274,6 +275,58 @@ export function formatActionLabel(action: string): string {
     deactivated_user: "deactivated account",
   };
   return map[action] ?? action.replace(/_/g, " ");
+}
+
+export function getAllowedNextStatuses(
+  current: TaskStatus,
+  role: UserRole
+): TaskStatus[] {
+  if (role === "admin" || role === "project_manager") {
+    return TASK_STATUS_ORDER;
+  }
+  const map: Record<TaskStatus, TaskStatus[]> = {
+    backlog: ["backlog", "to_do", "in_progress", "blocked"],
+    to_do: ["to_do", "in_progress", "under_review", "blocked"],
+    in_progress: ["in_progress", "under_review", "blocked", "completed"],
+    under_review: ["under_review", "in_progress", "blocked", "completed"],
+    blocked: ["blocked", "to_do", "in_progress", "under_review"],
+    completed: ["completed"],
+  };
+  return map[current] ?? TASK_STATUS_ORDER;
+}
+
+export function canTransitionTaskStatus(
+  from: TaskStatus,
+  to: TaskStatus,
+  role: UserRole
+): { allowed: boolean; reason?: string } {
+  if (from === to) return { allowed: true };
+  if (role === "admin" || role === "project_manager") return { allowed: true };
+  if (from === "completed") {
+    return {
+      allowed: false,
+      reason: "Only an Admin or Project Manager can reopen a completed task.",
+    };
+  }
+  if (from === "backlog" && to === "completed") {
+    return {
+      allowed: false,
+      reason: "Move the task to In Progress or Under Review before completing it.",
+    };
+  }
+  if (to === "backlog") {
+    return {
+      allowed: false,
+      reason: "Tasks cannot move backward into Backlog.",
+    };
+  }
+  if ((from === "in_progress" || from === "under_review") && to === "to_do") {
+    return {
+      allowed: false,
+      reason: "Only an Admin or Project Manager can move an active task back to To Do.",
+    };
+  }
+  return { allowed: true };
 }
 
 export function formatActivityValue(value: string | null | undefined, fieldName?: string | null): string {

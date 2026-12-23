@@ -289,6 +289,19 @@ export interface TelegramMessageLog {
   updated_at: string;
 }
 
+export interface ProjectSheet {
+  id: string;
+  team_id: string;
+  project_id: string;
+  name: string;
+  columns: string[];
+  rows: string[][];
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface EnrichedTask extends Task {
   assignee_ids: string[];
   subtasks?: EnrichedTask[];
