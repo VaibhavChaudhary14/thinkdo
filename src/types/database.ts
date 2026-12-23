@@ -46,6 +46,7 @@ export interface UserProfile {
   telegram_chat_id?: string | null;
   telegram_username?: string | null;
   telegram_opt_in?: boolean;
+  is_super_admin?: boolean;
   role: UserRole;
   is_active: boolean;
   must_change_password: boolean;
@@ -246,28 +247,6 @@ export interface ActivityLog {
   new_value: string | null;
   metadata: Record<string, unknown>;
   created_at: string;
-}
-
-export interface WhatsappMessageLog {
-  id: string;
-  team_id: string;
-  recipient_user_id: string | null;
-  project_id: string | null;
-  task_id: string | null;
-  event_type: string;
-  idempotency_key: string;
-  phone_e164: string | null;
-  payload_preview: string;
-  provider_message_id: string | null;
-  status: WhatsappDeliveryStatus;
-  attempts: number;
-  last_error: string | null;
-  next_retry_at: string | null;
-  sent_at: string | null;
-  delivered_at: string | null;
-  read_at: string | null;
-  created_at: string;
-  updated_at: string;
 }
 
 export interface TelegramMessageLog {

@@ -8,6 +8,7 @@ import {
   Bell,
   CalendarDays,
   CheckSquare,
+  Crown,
   FolderKanban,
   LayoutDashboard,
   LogOut,
@@ -146,7 +147,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Primary nav */}
       <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1">
-        {NAV_ITEMS.map((item) => {
+        {[
+          ...NAV_ITEMS,
+          ...(profile.is_super_admin
+            ? [{ href: "/super-admin", label: "Super Admin", icon: Crown }]
+            : []),
+        ].map((item) => {
           const Icon = item.icon;
           const active = isActive(item.href);
           return (
@@ -230,7 +236,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {profile.full_name}
               </div>
               <div className="truncate text-[11px] text-[var(--text-subtle)]">
-                {ROLE_META[profile.role].label}
+                {profile.is_super_admin ? "Super Admin" : ROLE_META[profile.role].label}
               </div>
             </div>
           ) : null}

@@ -7,8 +7,6 @@ const PUBLIC_PATHS = [
   "/api/auth/register",
   "/api/telegram/webhook",
   "/api/telegram/reminders",
-  "/api/whatsapp/webhook",
-  "/api/whatsapp/reminders",
 ];
 
 export async function proxy(request: NextRequest) {
