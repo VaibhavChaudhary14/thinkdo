@@ -3,14 +3,22 @@ import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { notifyTaskAssigneesTelegram } from "@/lib/telegram";
 import type { TaskPriority } from "@/types/database";
 
-export async function POST(request: Request) {
-  const cronSecret = process.env.TELEGRAM_REMINDER_CRON_SECRET?.trim();
-  if (!cronSecret) {
-    return NextResponse.json({ error: "TELEGRAM_REMINDER_CRON_SECRET is not set." }, { status: 503 });
+async function handleReminders(request: Request) {
+  const validSecrets = [
+    process.env.CRON_SECRET?.trim(),
+    process.env.TELEGRAM_REMINDER_CRON_SECRET?.trim(),
+  ].filter((s): s is string => Boolean(s));
+
+  if (validSecrets.length === 0) {
+    return NextResponse.json(
+      { error: "CRON_SECRET or TELEGRAM_REMINDER_CRON_SECRET is not set." },
+      { status: 503 }
+    );
   }
 
   const auth = request.headers.get("authorization") ?? "";
-  if (auth !== `Bearer ${cronSecret}`) {
+  const isAuthorized = validSecrets.some((secret) => auth === `Bearer ${secret}`);
+  if (!isAuthorized) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -60,4 +68,12 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({ ok: true, processed });
+}
+
+export async function GET(request: Request) {
+  return handleReminders(request);
+}
+
+export async function POST(request: Request) {
+  return handleReminders(request);
 }
