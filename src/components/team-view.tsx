@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { useWorkspace } from "@/components/workspace-provider";
 import { Avatar } from "@/components/ui/avatar";
+import { WorkspaceInvitePanel } from "@/components/workspace-invite-panel";
 import {
   Badge,
   Button,
@@ -34,7 +35,7 @@ import type { Task, UserProfile, UserRole } from "@/types/database";
 
 export function TeamView() {
   const supabase = React.useMemo(() => createClient(), []);
-  const { profile, team, members, projects, tasks, assignees, projectMembers: projMembers, triggerRefresh } = useWorkspace();
+  const { profile, members, projects, tasks, assignees, projectMembers: projMembers, triggerRefresh } = useWorkspace();
   const isAdmin = profile.role === "admin";
 
   // Admin modals
@@ -196,27 +197,8 @@ export function TeamView() {
         ) : null}
       </div>
 
-      {/* Workspace Invite Code banner */}
-      <Card className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[var(--accent-soft)]/50 border-[var(--accent)]/25">
-        <div className="text-xs text-[var(--text-muted)]">
-          Teammates can create their own account on <span className="font-medium text-[var(--text)]">/login</span> and join{" "}
-          <span className="font-semibold text-[var(--text)]">{team.name}</span> using invite code{" "}
-          <code className="rounded bg-[var(--surface)] border border-[var(--border)] px-1.5 py-0.5 font-mono font-semibold text-[var(--text)]">
-            {team.slug}
-          </code>
-        </div>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => {
-            void navigator.clipboard.writeText(team.slug);
-            toast.success("Workspace invite code copied.");
-          }}
-        >
-          <Copy className="h-3.5 w-3.5" />
-          Copy Code
-        </Button>
-      </Card>
+      {/* Invite Link & QR Code Panel */}
+      <WorkspaceInvitePanel />
 
       {/* Workload Summary */}
       <Card className="p-5 space-y-3">

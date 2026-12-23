@@ -15,14 +15,13 @@ const registerSchema = z.object({
     ),
   password: z.string().min(8, "Password must be at least 8 characters."),
   whatsapp_number: z.string().trim().optional(),
-  workspace_mode: z.enum(["create", "join"]).default("create"),
   workspace_name: z.string().trim().max(120).optional(),
-  workspace_code: z.string().trim().toLowerCase().max(80).optional(),
+  invite_token: z.string().trim().max(128).optional(),
 });
 
-// Rate limit: 6 registrations per 10 minutes per IP
+// Rate limit: 8 registrations per 10 minutes per IP
 const WINDOW_MS = 10 * 60 * 1000;
-const MAX_ATTEMPTS = 6;
+const MAX_ATTEMPTS = 8;
 const attemptMap = new Map<string, number[]>();
 
 function isRateLimited(key: string): boolean {
@@ -80,7 +79,6 @@ export async function POST(request: Request) {
   const fnData = (await fnRes.json().catch(() => ({}))) as {
     ok?: boolean;
     error?: string;
-    workspace_code?: string;
     role?: string;
   };
 
@@ -91,7 +89,6 @@ export async function POST(request: Request) {
     );
   }
 
-  // Sign the newly created user right into a session cookie
   const supabase = await createClient();
   const { error: signInErr } = await supabase.auth.signInWithPassword({
     email: usernameToEmail(payload.username),
@@ -99,16 +96,11 @@ export async function POST(request: Request) {
   });
 
   if (signInErr) {
-    return NextResponse.json({
-      ok: true,
-      workspace_code: fnData.workspace_code,
-      signedIn: false,
-    });
+    return NextResponse.json({ ok: true, signedIn: false });
   }
 
   return NextResponse.json({
     ok: true,
-    workspace_code: fnData.workspace_code,
     role: fnData.role,
     signedIn: true,
   });

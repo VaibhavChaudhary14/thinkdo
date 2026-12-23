@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Building2,
+  CheckCircle2,
   Eye,
   EyeOff,
   Lock,
@@ -14,27 +15,81 @@ import {
 } from "lucide-react";
 import { Button, Input } from "@/components/ui/primitives";
 import { StarMark } from "@/components/ui/star-mark";
-import { cn } from "@/lib/utils";
+import { cn, ROLE_META } from "@/lib/utils";
+import type { UserRole } from "@/types/database";
 
 function AuthForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = searchParams.get("next") || "/";
+  const inviteToken = (searchParams.get("invite") || "").trim();
 
   const [mode, setMode] = React.useState<"login" | "register">(
-    searchParams.get("mode") === "register" ? "register" : "login"
+    inviteToken || searchParams.get("mode") === "register" ? "register" : "login"
   );
   const [username, setUsername] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [confirmPassword, setConfirmPassword] = React.useState("");
   const [fullName, setFullName] = React.useState("");
   const [whatsappNumber, setWhatsappNumber] = React.useState("");
-  const [workspaceMode, setWorkspaceMode] = React.useState<"create" | "join">("create");
   const [workspaceName, setWorkspaceName] = React.useState("");
-  const [workspaceCode, setWorkspaceCode] = React.useState("");
   const [showPassword, setShowPassword] = React.useState(false);
   const [error, setError] = React.useState("");
   const [loading, setLoading] = React.useState(false);
+
+  const [inviteInfo, setInviteInfo] = React.useState<{
+    checking: boolean;
+    valid: boolean;
+    workspace_name?: string;
+    role?: UserRole;
+    error?: string;
+  }>({ checking: Boolean(inviteToken), valid: false });
+
+  React.useEffect(() => {
+    if (!inviteToken) {
+      setInviteInfo({ checking: false, valid: false });
+      return;
+    }
+    let cancelled = false;
+    setMode("register");
+    setInviteInfo({ checking: true, valid: false });
+    fetch(`/api/invites/preview?token=${encodeURIComponent(inviteToken)}`)
+      .then(async (res) => {
+        const data = (await res.json()) as {
+          valid?: boolean;
+          workspace_name?: string;
+          role?: UserRole;
+          error?: string;
+        };
+        if (cancelled) return;
+        if (res.ok && data.valid) {
+          setInviteInfo({
+            checking: false,
+            valid: true,
+            workspace_name: data.workspace_name,
+            role: data.role,
+          });
+        } else {
+          setInviteInfo({
+            checking: false,
+            valid: false,
+            error: data.error || "This invite link is invalid or expired.",
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setInviteInfo({
+            checking: false,
+            valid: false,
+            error: "Could not verify invite link.",
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [inviteToken]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,8 +126,8 @@ function AuthForm() {
       setError("Passwords do not match.");
       return;
     }
-    if (workspaceMode === "join" && !workspaceCode.trim()) {
-      setError("Enter a workspace invite code to join an existing team.");
+    if (inviteToken && !inviteInfo.valid) {
+      setError(inviteInfo.error || "This invite link is no longer valid.");
       return;
     }
 
@@ -86,9 +141,8 @@ function AuthForm() {
           username: username.trim().toLowerCase(),
           password,
           whatsapp_number: whatsappNumber.trim() || undefined,
-          workspace_mode: workspaceMode,
-          workspace_name: workspaceMode === "create" ? workspaceName.trim() || undefined : undefined,
-          workspace_code: workspaceMode === "join" ? workspaceCode.trim().toLowerCase() : undefined,
+          invite_token: inviteToken || undefined,
+          workspace_name: inviteToken ? undefined : workspaceName.trim() || undefined,
         }),
       });
       const data = await res.json();
@@ -114,7 +168,10 @@ function AuthForm() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-[var(--bg)] px-4 py-10 relative overflow-hidden">
       {/* Subtle Old Library swatch accent bar at top */}
-      <div className="fixed top-0 inset-x-0 flex h-1.5 border-b border-[var(--border)]" aria-hidden="true">
+      <div
+        className="fixed top-0 inset-x-0 flex h-1.5 border-b border-[var(--border)]"
+        aria-hidden="true"
+      >
         <span className="flex-1 bg-[#302622]" />
         <span className="flex-1 bg-[#67343A]" />
         <span className="flex-1 bg-[#9A704F]" />
@@ -128,11 +185,17 @@ function AuthForm() {
             <StarMark className="h-6 w-6" />
           </div>
           <h1 className="font-display text-4xl font-semibold tracking-tight text-[var(--text)]">
-            {mode === "login" ? "Thinkdo" : "Create your account"}
+            {mode === "login"
+              ? "Thinkdo"
+              : inviteInfo.valid && inviteInfo.workspace_name
+              ? `Join ${inviteInfo.workspace_name}`
+              : "Create your account"}
           </h1>
           <p className="text-sm text-[var(--text-subtle)]">
             {mode === "login"
               ? "Private team workspace. Sign in with your username and password."
+              : inviteInfo.valid
+              ? "Create your username and password to join the team."
               : "Set up your account with a username and password. No Google login or email required."}
           </p>
         </div>
@@ -241,6 +304,31 @@ function AuthForm() {
             </form>
           ) : (
             <form onSubmit={handleRegister} className="space-y-3.5">
+              {/* Invite Banner */}
+              {inviteToken ? (
+                inviteInfo.checking ? (
+                  <div className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-xs text-[var(--text-subtle)]">
+                    Verifying workspace invite link...
+                  </div>
+                ) : inviteInfo.valid ? (
+                  <div className="flex items-start gap-2.5 rounded-xl border border-[#3E5C45]/35 bg-[#3E5C45]/10 px-3 py-2.5 text-xs text-[#304A36] dark:text-[#BFD7C4]">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                    <div>
+                      <div className="font-semibold">
+                        You&apos;re invited to join {inviteInfo.workspace_name}
+                      </div>
+                      <div className="mt-0.5 opacity-85">
+                        Role: {inviteInfo.role ? ROLE_META[inviteInfo.role].label : "Team Member"}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+                    {inviteInfo.error}
+                  </div>
+                )
+              ) : null}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label
@@ -340,64 +428,43 @@ function AuthForm() {
                 </div>
               </div>
 
-              {/* Workspace Choice */}
-              <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3">
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-subtle)]">
-                  Workspace
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setWorkspaceMode("create")}
-                    className={cn(
-                      "rounded-lg border px-2.5 py-2 text-xs font-medium cursor-pointer transition-colors",
-                      workspaceMode === "create"
-                        ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
-                        : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)]"
-                    )}
+              {!inviteToken ? (
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="reg-ws-name"
+                    className="block text-xs font-medium text-[var(--text-muted)]"
                   >
-                    Create new workspace
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setWorkspaceMode("join")}
-                    className={cn(
-                      "rounded-lg border px-2.5 py-2 text-xs font-medium cursor-pointer transition-colors",
-                      workspaceMode === "join"
-                        ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
-                        : "border-[var(--border)] bg-[var(--surface)] text-[var(--text-muted)]"
-                    )}
-                  >
-                    Join with invite code
-                  </button>
-                </div>
-                {workspaceMode === "create" ? (
+                    New Workspace Name
+                  </label>
                   <div className="relative">
                     <Building2 className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-subtle)]" />
                     <Input
                       id="reg-ws-name"
                       name="workspace_name"
-                      placeholder="Workspace name (optional)"
+                      placeholder="e.g., Studio Ops"
                       value={workspaceName}
                       onChange={(e) => setWorkspaceName(e.target.value)}
                       className="pl-9"
                     />
                   </div>
-                ) : (
-                  <Input
-                    id="reg-ws-code"
-                    name="workspace_code"
-                    placeholder="Enter workspace code from your admin"
-                    value={workspaceCode}
-                    onChange={(e) => setWorkspaceCode(e.target.value)}
-                    required
-                  />
-                )}
-              </div>
+                  <p className="text-[11px] text-[var(--text-subtle)]">
+                    Joining an existing team? Open the invite link or scan your admin&apos;s QR code.
+                  </p>
+                </div>
+              ) : null}
 
-              <Button type="submit" size="lg" className="w-full" disabled={loading}>
+              <Button
+                type="submit"
+                size="lg"
+                className="w-full"
+                disabled={loading || (Boolean(inviteToken) && !inviteInfo.valid)}
+              >
                 <UserPlus className="h-4 w-4" />
-                {loading ? "Creating account..." : "Create Account"}
+                {loading
+                  ? "Creating account..."
+                  : inviteInfo.valid
+                  ? `Join ${inviteInfo.workspace_name}`
+                  : "Create Account"}
               </Button>
             </form>
           )}

@@ -24,9 +24,8 @@ No default users, projects, or tasks are hardcoded or pre-seeded.
    npm run dev
    ```
 2. Open `http://localhost:3000` (redirects to `/login`).
-3. Switch to **Create account** and enter your name, username, password, and optional WhatsApp number.
-   - Choose **Create new workspace** to start your own isolated workspace as **Admin**.
-   - Share your **Workspace Invite Code** (visible on **Team**) so teammates can sign up under **Join with invite code**, or add accounts directly from **Team → Add Team Member**.
+3. Switch to **Create account** and enter your name, username, and password to start a workspace as **Admin**.
+   - Share your **Invite Link or scannable QR Code** (from **Team**) so teammates join your workspace directly with one click or phone scan. No manual invite codes required.
 
 ## Environment Variables
 

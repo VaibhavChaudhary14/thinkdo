@@ -5,6 +5,7 @@ const PUBLIC_PATHS = [
   "/login",
   "/api/auth/login",
   "/api/auth/register",
+  "/api/invites/preview",
   "/api/telegram/webhook",
   "/api/telegram/reminders",
 ];

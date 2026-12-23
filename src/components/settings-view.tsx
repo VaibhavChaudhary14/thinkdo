@@ -15,13 +15,14 @@ import {
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { useWorkspace } from "@/components/workspace-provider";
+import Link from "next/link";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge, Button, Card, Input } from "@/components/ui/primitives";
 import type { NotificationPreferences, WorkspaceSettings } from "@/types/database";
 
 export function SettingsView() {
   const supabase = React.useMemo(() => createClient(), []);
-  const { profile, team, settings, setSettings, triggerRefresh } = useWorkspace();
+  const { profile, settings, setSettings, triggerRefresh } = useWorkspace();
   const isAdmin = profile.role === "admin";
 
   // Profile
@@ -502,12 +503,12 @@ export function SettingsView() {
                 Workspace Settings (Admin)
               </h2>
             </div>
-            <div className="flex items-center gap-2 text-xs text-[var(--text-subtle)]">
-              <span>Invite code:</span>
-              <code className="rounded bg-[var(--bg)] border border-[var(--border)] px-1.5 py-0.5 font-mono font-semibold text-[var(--text)]">
-                {team.slug}
-              </code>
-            </div>
+            <Link
+              href="/team"
+              className="text-xs font-medium text-[var(--accent-text)] hover:underline"
+            >
+              Manage Invite Links & QR →
+            </Link>
           </div>
 
           <form onSubmit={handleSaveWorkspace} className="space-y-4">

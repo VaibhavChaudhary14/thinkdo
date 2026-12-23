@@ -4,7 +4,6 @@ import * as React from "react";
 import {
   ArrowRightLeft,
   Building2,
-  Copy,
   Crown,
   KeyRound,
   MessageCircle,
@@ -128,7 +127,7 @@ export function SuperAdminView() {
   };
 
   const handleDeleteWorkspace = async (team: AdminTeam) => {
-    if (!window.confirm(`Delete empty workspace "${team.name}" (${team.slug})?`)) return;
+    if (!window.confirm(`Delete empty workspace "${team.name}"?`)) return;
     try {
       await callSuperAdmin({ action: "delete_workspace", team_id: team.id });
       toast.success(`Deleted workspace "${team.name}".`);
@@ -266,7 +265,6 @@ export function SuperAdminView() {
             <thead className="bg-[var(--surface-muted)]/60 text-[var(--text-subtle)]">
               <tr>
                 <th className="px-5 py-2.5 font-semibold">Workspace</th>
-                <th className="px-4 py-2.5 font-semibold">Invite Code</th>
                 <th className="px-4 py-2.5 font-semibold text-right">Users</th>
                 <th className="px-4 py-2.5 font-semibold text-right">Projects</th>
                 <th className="px-4 py-2.5 font-semibold text-right">Tasks</th>
@@ -287,18 +285,6 @@ export function SuperAdminView() {
                           Current
                         </Badge>
                       ) : null}
-                    </td>
-                    <td className="px-4 py-3">
-                      <button
-                        onClick={() => {
-                          void navigator.clipboard.writeText(t.slug);
-                          toast.success(`Copied ${t.slug}`);
-                        }}
-                        className="inline-flex items-center gap-1 rounded border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 font-mono text-[11px] hover:border-[var(--border-strong)] cursor-pointer"
-                      >
-                        {t.slug}
-                        <Copy className="h-3 w-3 text-[var(--text-subtle)]" />
-                      </button>
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">{uCount}</td>
                     <td className="px-4 py-3 text-right tabular-nums">{pCount}</td>
@@ -494,7 +480,7 @@ export function SuperAdminView() {
             <Select value={moveTeamId} onChange={(e) => setMoveTeamId(e.target.value)}>
               {teams.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.name} ({t.slug})
+                  {t.name}
                 </option>
               ))}
             </Select>

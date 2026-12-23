@@ -268,6 +268,20 @@ export interface TelegramMessageLog {
   updated_at: string;
 }
 
+export interface WorkspaceInvite {
+  id: string;
+  team_id: string;
+  token: string;
+  label: string;
+  role: "team_member" | "project_manager";
+  max_uses: number | null;
+  uses_count: number;
+  expires_at: string | null;
+  is_active: boolean;
+  created_by: string | null;
+  created_at: string;
+}
+
 export interface ProjectSheet {
   id: string;
   team_id: string;
