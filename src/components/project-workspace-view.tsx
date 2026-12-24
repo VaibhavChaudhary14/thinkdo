@@ -36,6 +36,10 @@ import {
   Textarea,
 } from "@/components/ui/primitives";
 import {
+  parseTasksFromFile,
+  type ParsedImportTask,
+} from "@/lib/task-import";
+import {
   cn,
   canTransitionTaskStatus,
   formatActionLabel,
@@ -122,6 +126,10 @@ export function ProjectWorkspaceView({ projectId }: { projectId: string }) {
   const [bulkParentId, setBulkParentId] = React.useState("");
   const [bulkLines, setBulkLines] = React.useState("");
   const [bulkBusy, setBulkBusy] = React.useState(false);
+  const [importOpen, setImportOpen] = React.useState(false);
+  const [importTasks, setImportTasks] = React.useState<ParsedImportTask[]>([]);
+  const [importParentId, setImportParentId] = React.useState("");
+  const [importBusy, setImportBusy] = React.useState(false);
   const [newMilestoneTitle, setNewMilestoneTitle] = React.useState("");
   const [newMilestoneDate, setNewMilestoneDate] = React.useState("");
   const [newRoleName, setNewRoleName] = React.useState("");
@@ -503,6 +511,121 @@ export function ProjectWorkspaceView({ projectId }: { projectId: string }) {
     }
   };
 
+  const handleImportTasksFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = await parseTasksFromFile(file, members);
+      if (parsed.length === 0) {
+        toast.error("No task rows found in that file.");
+        return;
+      }
+      setImportTasks(parsed);
+      setImportParentId("");
+      setImportOpen(true);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not read task file.");
+    } finally {
+      e.target.value = "";
+    }
+  };
+
+  const handleConfirmImportTasks = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (importTasks.length === 0) return;
+    setImportBusy(true);
+    try {
+      const rowsToInsert = importTasks.map((t, idx) => ({
+        team_id: profile.team_id,
+        project_id: projectId,
+        parent_task_id: importParentId || null,
+        title: t.title,
+        description: t.description,
+        priority: t.priority,
+        status: t.status,
+        start_date: t.start_date,
+        due_date: t.due_date,
+        created_by: profile.id,
+        position: idx + 1,
+      }));
+
+      const { data: inserted, error } = await supabase
+        .from("tasks")
+        .insert(rowsToInsert)
+        .select("id");
+
+      if (error || !inserted) {
+        toast.error(error?.message || "Failed to import tasks.");
+        return;
+      }
+
+      const assigneeRows: Array<{
+        team_id: string;
+        task_id: string;
+        user_id: string;
+        assigned_by: string;
+      }> = [];
+
+      inserted.forEach((createdTask, idx) => {
+        const parsed = importTasks[idx];
+        if (!parsed) return;
+        for (const uid of parsed.assigneeIds) {
+          assigneeRows.push({
+            team_id: profile.team_id,
+            task_id: createdTask.id,
+            user_id: uid,
+            assigned_by: profile.id,
+          });
+        }
+      });
+
+      if (assigneeRows.length > 0) {
+        const { error: assignErr } = await supabase
+          .from("task_assignees")
+          .insert(assigneeRows);
+        if (assignErr) {
+          toast.error(`Tasks created, but some assignments failed: ${assignErr.message}`);
+        }
+      }
+
+      await supabase.from("activity_logs").insert({
+        team_id: profile.team_id,
+        project_id: projectId,
+        actor_id: profile.id,
+        action: "created_task",
+        entity_type: "project",
+        entity_id: projectId,
+        new_value: `Imported ${inserted.length} tasks from CSV/Excel`,
+      });
+
+      // Notify assigned teammates via Telegram (non-blocking)
+      inserted.forEach((createdTask, idx) => {
+        const parsed = importTasks[idx];
+        if (!parsed || parsed.assigneeIds.length === 0) return;
+        void fetch("/api/telegram/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mode: "task_event",
+            taskId: createdTask.id,
+            recipientIds: parsed.assigneeIds,
+            eventType: "task_assigned",
+          }),
+        }).catch(() => {});
+      });
+
+      const assignedTaskCount = importTasks.filter((t) => t.assigneeIds.length > 0).length;
+      toast.success(
+        `Imported ${inserted.length} tasks (${assignedTaskCount} assigned automatically).`
+      );
+      setImportOpen(false);
+      setImportTasks([]);
+      triggerRefresh();
+    } finally {
+      setImportBusy(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="py-16 text-center text-sm text-[var(--text-subtle)]">
@@ -687,6 +810,16 @@ export function ProjectWorkspaceView({ projectId }: { projectId: string }) {
                 </option>
               ))}
             </Select>
+            <label className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface-hover)] cursor-pointer">
+              <Upload className="h-3.5 w-3.5" />
+              Import Tasks (CSV / XLSX)
+              <input
+                type="file"
+                accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+                className="sr-only"
+                onChange={handleImportTasksFile}
+              />
+            </label>
           </div>
 
           <div className="space-y-3">
@@ -1398,6 +1531,120 @@ export function ProjectWorkspaceView({ projectId }: { projectId: string }) {
           </div>
         </form>
       </Modal>
+      {/* Import Tasks Preview Modal */}
+      <Modal
+        open={importOpen}
+        onClose={() => !importBusy && setImportOpen(false)}
+        title={`Import ${importTasks.length} Tasks`}
+        description="Review parsed tasks and auto-matched team members before creating them."
+        maxWidth="max-w-3xl"
+      >
+        <form onSubmit={handleConfirmImportTasks} className="space-y-4">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-[var(--text-muted)]">
+              Add under Major Task (Optional)
+            </label>
+            <Select
+              value={importParentId}
+              onChange={(e) => setImportParentId(e.target.value)}
+            >
+              <option value="">Create as Major Tasks</option>
+              {majorTasks.map((mt) => (
+                <option key={mt.id} value={mt.id}>
+                  {mt.title}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="max-h-80 overflow-y-auto rounded-lg border border-[var(--border)]">
+            <table className="w-full text-left text-xs">
+              <thead className="sticky top-0 bg-[var(--surface-muted)] text-[var(--text-subtle)]">
+                <tr>
+                  <th className="px-3 py-2 font-semibold">Task</th>
+                  <th className="px-3 py-2 font-semibold">Assigned To</th>
+                  <th className="px-3 py-2 font-semibold">Priority</th>
+                  <th className="px-3 py-2 font-semibold">Due</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)]">
+                {importTasks.map((t, idx) => (
+                  <tr key={t.rowNumber} className="hover:bg-[var(--surface-hover)]/40">
+                    <td className="px-3 py-2">
+                      <div className="font-medium text-[var(--text)]">{t.title}</div>
+                      {t.rawAssigneeText && t.unmatchedNames.length > 0 ? (
+                        <div className="text-[10px] text-amber-600 dark:text-amber-400">
+                          Unmatched: {t.unmatchedNames.join(", ")}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className="px-3 py-2">
+                      <Select
+                        value={t.assigneeIds[0] ?? ""}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setImportTasks((prev) =>
+                            prev.map((item, i) =>
+                              i === idx
+                                ? { ...item, assigneeIds: val ? [val] : [] }
+                                : item
+                            )
+                          );
+                        }}
+                        className="h-7 w-40 text-xs"
+                      >
+                        <option value="">Unassigned</option>
+                        {members.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.full_name}
+                          </option>
+                        ))}
+                      </Select>
+                      {t.assigneeIds.length > 1 ? (
+                        <div className="mt-0.5 text-[10px] text-[var(--text-subtle)]">
+                          +{t.assigneeIds.length - 1} more matched (
+                          {t.assigneeIds
+                            .map((id) => memberMap.get(id)?.full_name)
+                            .filter(Boolean)
+                            .join(", ")}
+                          )
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className="px-3 py-2 capitalize text-[var(--text-muted)]">
+                      {t.priority}
+                    </td>
+                    <td className="px-3 py-2 tabular-nums text-[var(--text-muted)]">
+                      {t.due_date || "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-[var(--text-subtle)]">
+              {importTasks.filter((t) => t.assigneeIds.length > 0).length} of{" "}
+              {importTasks.length} tasks matched to team members
+            </span>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={importBusy}
+                onClick={() => setImportOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={importBusy}>
+                {importBusy ? "Importing..." : `Import ${importTasks.length} Tasks`}
+              </Button>
+            </div>
+          </div>
+        </form>
+      </Modal>
+
       <FilePreviewModal
         attachment={previewAttachment}
         onClose={() => setPreviewAttachment(null)}
