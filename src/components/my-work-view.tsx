@@ -23,9 +23,10 @@ import {
 } from "@/lib/utils";
 import type { Task, TaskStatus } from "@/types/database";
 
-type BucketKey = "today" | "tomorrow" | "week" | "upcoming" | "overdue" | "completed";
+type BucketKey = "all" | "today" | "tomorrow" | "week" | "upcoming" | "overdue" | "completed";
 
 const BUCKETS: Array<{ key: BucketKey; label: string }> = [
+  { key: "all", label: "All Active" },
   { key: "today", label: "Today" },
   { key: "tomorrow", label: "Tomorrow" },
   { key: "week", label: "This Week" },
@@ -41,7 +42,7 @@ export function MyWorkView() {
 
   const [scope, setScope] = React.useState<"mine" | "team">("mine");
   const [viewMode, setViewMode] = React.useState<"list" | "planner">("list");
-  const [bucket, setBucket] = React.useState<BucketKey>("today");
+  const [bucket, setBucket] = React.useState<BucketKey>("all");
   const [filterProject, setFilterProject] = React.useState("all");
   const [filterMember, setFilterMember] = React.useState("all");
   const [filterPriority, setFilterPriority] = React.useState("all");
@@ -74,6 +75,8 @@ export function MyWorkView() {
 
   const inBucket = (t: Task, key: BucketKey) => {
     switch (key) {
+      case "all":
+        return t.status !== "completed";
       case "today":
         return t.status !== "completed" && isDateDueToday(t.due_date);
       case "tomorrow":
