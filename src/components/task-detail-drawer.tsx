@@ -477,22 +477,30 @@ export function TaskDetailDrawer() {
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !task) return;
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0 || !task) return;
     setUploading(true);
     try {
-      const form = new FormData();
-      form.append("file", file);
-      form.append("project_id", task.project_id);
-      form.append("task_id", task.id);
-      const res = await fetch("/api/attachments/upload", { method: "POST", body: form });
-      const data = await res.json();
-      if (!res.ok) {
-        toast.error(data.error || "Upload failed");
-        return;
+      const uploaded: TaskAttachment[] = [];
+      for (const file of files) {
+        const form = new FormData();
+        form.append("file", file);
+        form.append("project_id", task.project_id);
+        form.append("task_id", task.id);
+        const res = await fetch("/api/attachments/upload", { method: "POST", body: form });
+        const data = await res.json();
+        if (!res.ok) {
+          toast.error(`${file.name}: ${data.error || "Upload failed"}`);
+          continue;
+        }
+        uploaded.push(data.attachment as TaskAttachment);
       }
-      setAttachments((prev) => [data.attachment as TaskAttachment, ...prev]);
-      toast.success("Attachment uploaded.");
+      if (uploaded.length > 0) {
+        setAttachments((prev) => [...uploaded.reverse(), ...prev]);
+        toast.success(
+          uploaded.length === 1 ? "Attachment uploaded." : `${uploaded.length} attachments uploaded.`
+        );
+      }
     } finally {
       setUploading(false);
       e.target.value = "";
@@ -1044,9 +1052,10 @@ export function TaskDetailDrawer() {
                   </h3>
                   <label className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface-hover)] cursor-pointer">
                     <Upload className="h-3.5 w-3.5" />
-                    {uploading ? "Uploading..." : "Upload File"}
+                    {uploading ? "Uploading..." : "Upload Files"}
                     <input
                       type="file"
+                      multiple
                       className="sr-only"
                       disabled={uploading}
                       onChange={handleFileUpload}

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import * as XLSX from "xlsx";
 import {
   Download,
   Plus,
@@ -142,6 +143,99 @@ function toCsv(columns: string[], rows: string[][]): string {
   const header = columns.map(esc).join(",");
   const body = rows.map((r) => columns.map((_, i) => esc(r[i] ?? "")).join(","));
   return [header, ...body].join("\n");
+}
+
+function isNumericDisplay(val: string): boolean {
+  return /^[-+]?[₹$€£]?\s*\d[\d,]*(\.\d+)?%?$/.test(val.trim());
+}
+
+async function parseSpreadsheetFile(
+  file: File
+): Promise<Array<{ name: string; columns: string[]; rows: string[][] }>> {
+  const baseName = file.name.replace(/\.(csv|xlsx|xls)$/i, "").slice(0, 60) || "Imported Sheet";
+  const isCsv = /\.csv$/i.test(file.name) || file.type === "text/csv";
+
+  if (isCsv) {
+    const text = await file.text();
+    const { columns, rows } = parseCsv(text);
+    return [{ name: baseName, columns, rows }];
+  }
+
+  const buffer = await file.arrayBuffer();
+  const wb = XLSX.read(buffer, {
+    type: "array",
+    cellDates: true,
+    cellNF: true,
+    cellStyles: true,
+  });
+
+  const results: Array<{ name: string; columns: string[]; rows: string[][] }> = [];
+  const multiTab = wb.SheetNames.length > 1;
+
+  for (const sheetName of wb.SheetNames) {
+    const ws = wb.Sheets[sheetName];
+    if (!ws) continue;
+
+    // raw: false uses SheetJS formatted display text (dates, currency, %, numbers) just like Google Sheets
+    const matrix = XLSX.utils.sheet_to_json<unknown[]>(ws, {
+      header: 1,
+      raw: false,
+      defval: "",
+      blankrows: true,
+    });
+
+    // Trim trailing completely-empty rows
+    while (
+      matrix.length > 0 &&
+      matrix[matrix.length - 1].every((c) => String(c ?? "").trim() === "")
+    ) {
+      matrix.pop();
+    }
+
+    if (matrix.length === 0) {
+      if (wb.SheetNames.length === 1) {
+        results.push({
+          name: baseName,
+          columns: ["Item", "Owner", "Status", "Amount"],
+          rows: [["", "", "", ""]],
+        });
+      }
+      continue;
+    }
+
+    const maxCols = Math.max(1, ...matrix.map((r) => r.length));
+    // Trim trailing completely-empty columns
+    let lastNonEmptyCol = maxCols - 1;
+    while (
+      lastNonEmptyCol > 0 &&
+      matrix.every((r) => String(r[lastNonEmptyCol] ?? "").trim() === "")
+    ) {
+      lastNonEmptyCol--;
+    }
+    const colCount = lastNonEmptyCol + 1;
+
+    const headerRow = matrix[0] ?? [];
+    const columns = Array.from({ length: colCount }, (_, i) => {
+      const val = String(headerRow[i] ?? "").trim();
+      return val || `Column ${colIndexToLetter(i)}`;
+    });
+
+    const dataRows = matrix.slice(1).map((r) =>
+      Array.from({ length: colCount }, (_, ci) => String(r[ci] ?? ""))
+    );
+
+    const title = multiTab
+      ? `${baseName} · ${sheetName}`.slice(0, 80)
+      : baseName;
+
+    results.push({
+      name: title,
+      columns,
+      rows: dataRows.length > 0 ? dataRows : [columns.map(() => "")],
+    });
+  }
+
+  return results;
 }
 
 export function SpreadsheetView({ projectId }: { projectId: string }) {
@@ -289,37 +383,65 @@ export function SpreadsheetView({ projectId }: { projectId: string }) {
     toast.success("Spreadsheet deleted.");
   };
 
-  const handleImportCsv = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleImportSpreadsheet = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0) return;
     try {
-      const text = await file.text();
-      const { columns, rows } = parseCsv(text);
-      const sheetName = file.name.replace(/\.csv$/i, "").slice(0, 80) || "Imported Sheet";
-      const { data, error } = await supabase
-        .from("project_sheets")
-        .insert({
-          team_id: profile.team_id,
-          project_id: projectId,
-          name: sheetName,
-          columns,
-          rows,
-          created_by: profile.id,
-          updated_by: profile.id,
-        })
-        .select("*")
-        .single();
-      if (error || !data) {
-        toast.error(error?.message || "Import failed.");
-        return;
+      const createdSheets: ProjectSheet[] = [];
+      let totalRows = 0;
+
+      for (const file of files) {
+        const parsedSheets = await parseSpreadsheetFile(file);
+        if (parsedSheets.length === 0) {
+          toast.error(`"${file.name}" had no readable data.`);
+          continue;
+        }
+        for (const sheet of parsedSheets) {
+          const { data, error } = await supabase
+            .from("project_sheets")
+            .insert({
+              team_id: profile.team_id,
+              project_id: projectId,
+              name: sheet.name,
+              columns: sheet.columns,
+              rows: sheet.rows,
+              created_by: profile.id,
+              updated_by: profile.id,
+            })
+            .select("*")
+            .single();
+          if (error || !data) {
+            toast.error(`${sheet.name}: ${error?.message || "Import failed."}`);
+            continue;
+          }
+          createdSheets.push(data as ProjectSheet);
+          totalRows += sheet.rows.length;
+        }
       }
-      const created = data as ProjectSheet;
-      setSheets((prev) => [...prev, created]);
-      setActiveSheetId(created.id);
-      toast.success(`Imported "${file.name}" (${rows.length} rows).`);
+
+      if (createdSheets.length > 0) {
+        setSheets((prev) => [...prev, ...createdSheets]);
+        setActiveSheetId(createdSheets[createdSheets.length - 1].id);
+        toast.success(
+          createdSheets.length === 1
+            ? `Imported "${createdSheets[0].name}" (${totalRows} rows).`
+            : `Imported ${createdSheets.length} sheets (${totalRows} rows).`
+        );
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to parse spreadsheet file.");
     } finally {
       e.target.value = "";
     }
+  };
+
+  const handleExportXlsx = () => {
+    if (!activeSheet) return;
+    const aoa = [activeSheet.columns, ...activeSheet.rows];
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, activeSheet.name.slice(0, 31) || "Sheet1");
+    XLSX.writeFile(wb, `${activeSheet.name.replace(/[^a-z0-9-_]/gi, "_")}.xlsx`);
   };
 
   const handleExportCsv = () => {
@@ -433,8 +555,14 @@ export function SpreadsheetView({ projectId }: { projectId: string }) {
           </form>
           <label className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--text)] hover:bg-[var(--surface-hover)] cursor-pointer">
             <Upload className="h-3.5 w-3.5" />
-            Import CSV
-            <input type="file" accept=".csv,text/csv" className="sr-only" onChange={handleImportCsv} />
+            Import CSV / XLSX
+            <input
+              type="file"
+              multiple
+              accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+              className="sr-only"
+              onChange={handleImportSpreadsheet}
+            />
           </label>
         </div>
       </div>
@@ -444,7 +572,7 @@ export function SpreadsheetView({ projectId }: { projectId: string }) {
           <Table2 className="mx-auto h-8 w-8 text-[var(--text-subtle)]" />
           <p className="text-sm font-medium text-[var(--text)]">No spreadsheets in this project yet</p>
           <p className="text-xs text-[var(--text-subtle)]">
-            Create a live collaborative sheet or import any existing CSV file. Supports formulas like{" "}
+            Create a live collaborative sheet or import any CSV / Excel (.xlsx) file. Supports formulas like{" "}
             <code className="font-mono">=SUM(E1:E10)</code> and <code className="font-mono">=AVG(E1:E10)</code>.
           </p>
         </Card>
@@ -485,6 +613,9 @@ export function SpreadsheetView({ projectId }: { projectId: string }) {
               </Button>
               <Button size="sm" variant="outline" onClick={handleExportCsv}>
                 <Download className="h-3 w-3" /> CSV
+              </Button>
+              <Button size="sm" variant="outline" onClick={handleExportXlsx}>
+                <Download className="h-3 w-3" /> XLSX
               </Button>
               <Button
                 size="icon"
@@ -596,6 +727,7 @@ export function SpreadsheetView({ projectId }: { projectId: string }) {
                             <div
                               className={cn(
                                 "h-8 px-2.5 flex items-center text-xs truncate",
+                                isNumericDisplay(display) ? "justify-end tabular-nums" : "justify-start",
                                 isFormula
                                   ? "font-semibold text-[var(--accent-text)] bg-[var(--accent-soft)]/40 tabular-nums"
                                   : "text-[var(--text)]"

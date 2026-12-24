@@ -474,21 +474,29 @@ export function ProjectWorkspaceView({ projectId }: { projectId: string }) {
   };
 
   const handleProjectUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0) return;
     setUploading(true);
     try {
-      const form = new FormData();
-      form.append("file", file);
-      form.append("project_id", projectId);
-      const res = await fetch("/api/attachments/upload", { method: "POST", body: form });
-      const data = await res.json();
-      if (!res.ok) {
-        toast.error(data.error || "Upload failed");
-        return;
+      let uploadedCount = 0;
+      for (const file of files) {
+        const form = new FormData();
+        form.append("file", file);
+        form.append("project_id", projectId);
+        const res = await fetch("/api/attachments/upload", { method: "POST", body: form });
+        const data = await res.json();
+        if (!res.ok) {
+          toast.error(`${file.name}: ${data.error || "Upload failed"}`);
+          continue;
+        }
+        uploadedCount++;
       }
-      toast.success("File attached.");
-      triggerRefresh();
+      if (uploadedCount > 0) {
+        toast.success(
+          uploadedCount === 1 ? "File attached." : `${uploadedCount} files attached.`
+        );
+        triggerRefresh();
+      }
     } finally {
       setUploading(false);
       e.target.value = "";
@@ -1277,9 +1285,10 @@ export function ProjectWorkspaceView({ projectId }: { projectId: string }) {
             </h2>
             <label className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-white hover:bg-[var(--accent-hover)] cursor-pointer">
               <Upload className="h-3.5 w-3.5" />
-              {uploading ? "Uploading..." : "Upload File"}
+              {uploading ? "Uploading..." : "Upload Files"}
               <input
                 type="file"
+                multiple
                 className="sr-only"
                 disabled={uploading}
                 onChange={handleProjectUpload}
